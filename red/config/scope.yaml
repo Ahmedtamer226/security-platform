@@ -1,0 +1,31 @@
+# M04-01 target allowlist for the Red Team service.
+#
+# Only explicit, human-approved entries belong here (team plan, scope rule 1-2).
+# The code enforces a hard-coded floor on top of this file: public, cloud-metadata
+# (169.254.0.0/16), multicast and reserved ranges are refused at load time and at
+# check time, so this file cannot widen scope beyond the isolated lab.
+#
+# The Docker lab subnet must match the `ipam` subnet of the internal lab network
+# in docker-compose.yml (added in a later milestone).
+version: 1
+
+allowed_schemes:
+  - http
+  - https
+
+# DNS names approved for testing. No wildcards. Each must ALSO resolve inside
+# allowed_networks, or the request is refused (DNS-rebinding defence).
+allowed_hosts:
+  - localhost
+  - juice-shop.lab
+  - flask-lab.lab
+  - oob-listener.lab
+
+allowed_networks:
+  - 127.0.0.1/32      # loopback (SRS M04-01)
+  - ::1/128           # IPv6 loopback
+  - 172.20.0.0/16     # Docker lab bridge network (team plan example)
+
+# false = strict: a hostname must be listed above even if it resolves into the lab
+# subnet. Newly discovered hosts stay in_scope=false until a human adds them (rule 7).
+admit_unlisted_hosts_in_allowed_networks: false

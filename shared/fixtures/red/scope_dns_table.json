@@ -1,0 +1,12 @@
+{
+  "_comment": "Synthetic DNS answers for scope-guard tests and Standalone Mode. No real DNS is queried. 203.0.113.0/24 and 198.51.100.0/24 are RFC 5737 documentation ranges (never routed) standing in for 'public internet'.",
+  "localhost": ["127.0.0.1", "::1"],
+  "juice-shop.lab": ["172.20.0.10"],
+  "flask-lab.lab": ["172.20.0.11"],
+  "oob-listener.lab": ["172.20.0.12"],
+  "rebind.lab": ["203.0.113.66"],
+  "split-horizon.lab": ["172.20.0.13", "198.51.100.7"],
+  "metadata.lab": ["169.254.169.254"],
+  "unlisted.lab": ["172.20.0.99"],
+  "public.example": ["203.0.113.10"]
+}

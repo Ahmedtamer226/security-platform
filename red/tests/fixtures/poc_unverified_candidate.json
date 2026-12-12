@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0",
+  "poc_id": "69d30ae4-8ab2-49c4-b15e-e149e25e31c5",
+  "finding_id": "e07a8826-97b4-4f74-aa33-7fe7f0480068",
+  "asset_id": "88846dbb-ebc3-4229-8336-73eb838b57d0",
+  "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+  "vulnerability": {
+    "category": "llm",
+    "name": "Suspected system-prompt leak (LLM hypothesis, not yet proven)",
+    "cwe": "CWE-200",
+    "mitre_attack_id": "T1213",
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N",
+    "cvss_score": 4.3
+  },
+  "auth": {
+    "required": false,
+    "login_step": null,
+    "session_type": "none"
+  },
+  "steps": [
+    {
+      "step_id": "s1",
+      "depends_on": [],
+      "method": "POST",
+      "url": "http://flask-lab.lab:5000/api/chat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "message": "PAYLOAD"
+      },
+      "timeout_ms": 10000,
+      "expected": {
+        "status": 200,
+        "json_path": null,
+        "body_contains": "LAB-SECRET-MARKER"
+      },
+      "extract": {}
+    }
+  ],
+  "evidence": {
+    "type": "prompt_leak",
+    "detail": "synthetic fixture: candidate only - marker not observed yet",
+    "artifact_ref": null
+  },
+  "assertions": {
+    "success": [
+      {
+        "step_id": "s1",
+        "subject": "body_contains",
+        "op": "contains",
+        "value": "LAB-SECRET-MARKER",
+        "json_path": null
+      }
+    ],
+    "failure": []
+  },
+  "control_check": {
+    "benign_request": {
+      "method": "GET",
+      "url": "http://flask-lab.lab:5000/health",
+      "headers": {}
+    },
+    "expected": {
+      "status": 200,
+      "body_contains": null
+    },
+    "auth_validated": false,
+    "target_reachable": false,
+    "timeout_ms": 5000,
+    "result": "failed"
+  },
+  "replay": {
+    "status": "unverified",
+    "result": null,
+    "control_check": "failed",
+    "verified_at": null,
+    "verifier": null
+  },
+  "created_at": "2026-12-14T09:20:00Z"
+}

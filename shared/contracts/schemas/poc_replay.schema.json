@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://security-platform.lab/contracts/poc_replay.schema.json",
+  "title": "PoC Replay Object",
+  "description": "PoC Replay v1.0 (Shared Technical Standards v1.0, section 6.2). Replayable proof-of-exploit carried inside a verified Finding (API-03). Produced by Red (CNC 418), stored unchanged by GRC, replayed by Blue (M07-04) after a virtual patch. Every field is required; optional values are sent as null. Rules that need cross-references (step ordering, {{sN.name}} placeholder sources, assertion step references, verifier/evidence pairing, replay.control_check = control_check.result, one-decimal cvss_score) are enforced by the Red Pydantic model and by GRC validation; see docs/adr/ADR-003-poc-v1-alignment.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "poc_id", "finding_id", "asset_id", "exercise_run_id", "vulnerability", "auth", "steps", "evidence", "assertions", "control_check", "replay", "created_at"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "poc_id": { "$ref": "#/$defs/uuid4" },
+    "finding_id": { "$ref": "#/$defs/uuid4" },
+    "asset_id": { "$ref": "#/$defs/uuid4" },
+    "exercise_run_id": { "$ref": "#/$defs/uuid4" },
+    "vulnerability": { "$ref": "#/$defs/vulnerability" },
+    "auth": { "$ref": "#/$defs/auth" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "evidence": { "$ref": "#/$defs/evidence" },
+    "assertions": { "$ref": "#/$defs/assertions" },
+    "control_check": { "$ref": "#/$defs/control_check" },
+    "replay": { "$ref": "#/$defs/replay" },
+    "created_at": { "$ref": "#/$defs/utc_timestamp" }
+  },
+  "$defs": {
+    "uuid4": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "description": "UTC ISO 8601 with Z. Senders send whole seconds; receivers accept up to 6 fraction digits.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "http_url": { "type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 2048 },
+    "http_method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+    "step_id": { "type": "string", "pattern": "^s([1-9]|10)$" },
+    "json_path": { "type": "string", "pattern": "^\\$.*$", "maxLength": 512 },
+    "timeout_ms": { "type": "integer", "minimum": 100, "maximum": 30000 },
+    "check_result": { "enum": ["passed", "failed"] },
+    "headers": {
+      "type": "object",
+      "description": "Secret-bearing headers (Authorization, Proxy-Authorization, X-Api-Key, X-Auth-Token, Cookie) may carry only {{sN.name}} placeholders, optionally after a Bearer/Basic/Token prefix; never live values and never REDACTED.",
+      "additionalProperties": { "type": "string" },
+      "patternProperties": {
+        "^(?:[aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]|[pP][rR][oO][xX][yY]-[aA][uU][tT][hH][oO][rR][iI][zZ][aA][tT][iI][oO][nN]|[xX]-[aA][pP][iI]-[kK][eE][yY]|[xX]-[aA][uU][tT][hH]-[tT][oO][kK][eE][nN])$": {
+          "type": "string",
+          "pattern": "^(?:(?:Bearer|Basic|Token)[ \\t]+)?\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*$"
+        },
+        "^[cC][oO][oO][kK][iI][eE]$": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*$"
+        }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "json_path", "body_contains"],
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "json_path": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/json_path" }] },
+        "body_contains": { "type": ["string", "null"], "minLength": 1, "maxLength": 1024 }
+      }
+    },
+    "control_expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "body_contains"],
+      "properties": {
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "body_contains": { "type": ["string", "null"], "minLength": 1, "maxLength": 1024 }
+      }
+    },
+    "vulnerability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "name", "cwe", "mitre_attack_id", "cvss_vector", "cvss_score"],
+      "properties": {
+        "category": { "enum": ["web", "business_logic", "llm", "api_mobile"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cwe": { "type": "string", "pattern": "^CWE-\\d{1,5}$" },
+        "mitre_attack_id": { "type": "string", "pattern": "^T\\d{4}(\\.\\d{3})?$" },
+        "cvss_vector": {
+          "type": "string",
+          "pattern": "^CVSS:3\\.1/AV:[NALP]/AC:[LH]/PR:[NLH]/UI:[NR]/S:[UC]/C:[NLH]/I:[NLH]/A:[NLH]$"
+        },
+        "cvss_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "CVSS 3.1 base score with exactly one decimal place (e.g. 6.1). Enforced by the Red model and GRC validation, not here: multipleOf on decimals is not portable (ADR-002, ADR-003)."
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "login_step", "session_type"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "login_step": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/step_id" }] },
+        "session_type": { "enum": ["jwt", "cookie", "basic", "none"] }
+      },
+      "if": { "properties": { "required": { "const": true } } },
+      "then": { "properties": { "login_step": { "$ref": "#/$defs/step_id" } } },
+      "else": { "properties": { "login_step": { "type": "null" } } }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step_id", "depends_on", "method", "url", "headers", "body", "timeout_ms", "expected", "extract"],
+      "properties": {
+        "step_id": { "$ref": "#/$defs/step_id" },
+        "depends_on": { "type": "array", "items": { "$ref": "#/$defs/step_id" } },
+        "method": { "$ref": "#/$defs/http_method" },
+        "url": { "$ref": "#/$defs/http_url" },
+        "headers": { "$ref": "#/$defs/headers" },
+        "body": { "type": ["object", "string", "null"] },
+        "timeout_ms": { "$ref": "#/$defs/timeout_ms" },
+        "expected": { "$ref": "#/$defs/expected" },
+        "extract": {
+          "type": "object",
+          "description": "Values this step extracts for later {{sN.name}} placeholders; {} when none.",
+          "additionalProperties": { "$ref": "#/$defs/json_path" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "detail", "artifact_ref"],
+      "properties": {
+        "type": { "enum": ["dom_execution", "timing_diff", "oob_callback", "cross_account", "state_change", "prompt_leak"] },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "artifact_ref": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "maxLength": 512, "pattern": "^[A-Za-z0-9_\\-][A-Za-z0-9_\\-./]*$", "not": { "pattern": "\\.\\." } }
+          ]
+        }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step_id", "subject", "op", "value", "json_path"],
+      "properties": {
+        "step_id": { "$ref": "#/$defs/step_id" },
+        "subject": { "enum": ["status", "body_contains", "json_path_value", "evidence_observed", "elapsed_ms"] },
+        "op": { "enum": ["eq", "ne", "gt", "lt", "contains", "not_contains"] },
+        "value": { "type": ["string", "number", "boolean"] },
+        "json_path": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/json_path" }] }
+      },
+      "if": { "properties": { "subject": { "const": "json_path_value" } } },
+      "then": { "properties": { "json_path": { "$ref": "#/$defs/json_path" } } },
+      "else": { "properties": { "json_path": { "type": "null" } } }
+    },
+    "assertions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["success", "failure"],
+      "properties": {
+        "success": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/assertion" } },
+        "failure": { "type": "array", "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "control_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["benign_request", "expected", "auth_validated", "target_reachable", "timeout_ms", "result"],
+      "properties": {
+        "benign_request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "url", "headers"],
+          "properties": {
+            "method": { "$ref": "#/$defs/http_method" },
+            "url": { "$ref": "#/$defs/http_url" },
+            "headers": { "$ref": "#/$defs/headers" }
+          }
+        },
+        "expected": { "$ref": "#/$defs/control_expected" },
+        "auth_validated": { "type": "boolean" },
+        "target_reachable": { "type": "boolean" },
+        "timeout_ms": { "$ref": "#/$defs/timeout_ms" },
+        "result": { "$ref": "#/$defs/check_result" }
+      },
+      "if": { "properties": { "result": { "const": "passed" } } },
+      "then": { "properties": { "auth_validated": { "const": true }, "target_reachable": { "const": true } } }
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "result", "control_check", "verified_at", "verifier"],
+      "properties": {
+        "status": { "enum": ["verified", "unverified"] },
+        "result": { "enum": ["vulnerable", "patched", "inconclusive"] },
+        "control_check": { "$ref": "#/$defs/check_result" },
+        "verified_at": { "$ref": "#/$defs/utc_timestamp" },
+        "verifier": { "enum": ["playwright", "response_diff", "oob_listener", "two_account", "state_check", "output_inspection"] }
+      },
+      "if": { "properties": { "result": { "enum": ["vulnerable", "patched"] } } },
+      "then": { "properties": { "control_check": { "const": "passed" } } }
+    }
+  }
+}

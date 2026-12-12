@@ -1,0 +1,85 @@
+{
+  "asm_version": "1.0",
+  "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+  "target": "http://juice-shop.lab:3000",
+  "in_scope": true,
+  "generated_at": "2026-12-14T09:00:00Z",
+  "endpoints": [
+    {
+      "id": "ep-001",
+      "url": "http://juice-shop.lab:3000/rest/user/login",
+      "method": "POST",
+      "source": "openapi",
+      "content_type": "application/json",
+      "auth_required": false,
+      "params": [
+        { "name": "email", "location": "body", "type": "string" },
+        { "name": "password", "location": "body", "type": "string" }
+      ]
+    },
+    {
+      "id": "ep-002",
+      "url": "http://juice-shop.lab:3000/search",
+      "method": "GET",
+      "source": "crawl",
+      "content_type": "text/html",
+      "auth_required": false,
+      "params": [
+        { "name": "q", "location": "query", "type": "string" }
+      ]
+    },
+    {
+      "id": "ep-003",
+      "url": "http://juice-shop.lab:3000/rest/basket/{id}",
+      "method": "GET",
+      "source": "js",
+      "content_type": "application/json",
+      "auth_required": true,
+      "params": [
+        { "name": "id", "location": "path", "type": "integer" }
+      ]
+    },
+    {
+      "id": "ep-004",
+      "url": "http://juice-shop.lab:3000/api/BasketItems",
+      "method": "POST",
+      "source": "har",
+      "content_type": "application/json",
+      "auth_required": true,
+      "params": [
+        { "name": "ProductId", "location": "body", "type": "integer" },
+        { "name": "BasketId", "location": "body", "type": "integer" },
+        { "name": "quantity", "location": "body", "type": "integer" }
+      ]
+    },
+    {
+      "id": "ep-005",
+      "url": "http://juice-shop.lab:3000/rest/chatbot/respond",
+      "method": "POST",
+      "source": "js",
+      "content_type": "application/json",
+      "auth_required": true,
+      "params": [
+        { "name": "query", "location": "body", "type": "string" }
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "id": "form-001",
+      "action": "/profile",
+      "method": "POST",
+      "fields": ["username", "bio"],
+      "csrf": true
+    }
+  ],
+  "cookies": [
+    { "name": "token", "http_only": true, "secure": false, "same_site": "Lax" }
+  ],
+  "session": {
+    "auth_type": "jwt",
+    "login_endpoint": "ep-001",
+    "token_location": "header:Authorization"
+  },
+  "sources_used": ["crawl", "js", "openapi", "har"]
+}

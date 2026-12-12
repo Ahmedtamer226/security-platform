@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0",
+  "poc_id": "9bc5166f-e03b-4ecb-834f-f655580ce582",
+  "finding_id": "ecb15306-db6a-40ef-8e3b-2bacb9c79edc",
+  "asset_id": "d8162aaf-6c70-42ed-8e96-7ffa40104d0e",
+  "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+  "vulnerability": {
+    "category": "web",
+    "name": "Reflected XSS",
+    "cwe": "CWE-79",
+    "mitre_attack_id": "T1059.007",
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    "cvss_score": 6.1
+  },
+  "auth": {
+    "required": true,
+    "login_step": "s1",
+    "session_type": "jwt"
+  },
+  "steps": [
+    {
+      "step_id": "s1",
+      "depends_on": [],
+      "method": "POST",
+      "url": "http://juice-shop.lab:3000/rest/user/login",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "email": "synthetic.alice@juice-shop.lab",
+        "password": "lab-only-pass-1"
+      },
+      "timeout_ms": 5000,
+      "expected": {
+        "status": 200,
+        "json_path": "$.authentication.token",
+        "body_contains": null
+      },
+      "extract": {
+        "token": "$.authentication.token"
+      }
+    },
+    {
+      "step_id": "s2",
+      "depends_on": [
+        "s1"
+      ],
+      "method": "GET",
+      "url": "http://juice-shop.lab:3000/search?q=PAYLOAD",
+      "headers": {
+        "Authorization": "Bearer {{s1.token}}"
+      },
+      "body": null,
+      "timeout_ms": 5000,
+      "expected": {
+        "status": 200,
+        "json_path": null,
+        "body_contains": "reflected-marker"
+      },
+      "extract": {}
+    }
+  ],
+  "evidence": {
+    "type": "dom_execution",
+    "detail": "synthetic fixture: alert callback fired in headless browser",
+    "artifact_ref": "runs/66f67171-8704-4437-9b92-de4f9b4715af/console.log"
+  },
+  "assertions": {
+    "success": [
+      {
+        "step_id": "s2",
+        "subject": "evidence_observed",
+        "op": "eq",
+        "value": true,
+        "json_path": null
+      }
+    ],
+    "failure": [
+      {
+        "step_id": "s2",
+        "subject": "status",
+        "op": "eq",
+        "value": 403,
+        "json_path": null
+      }
+    ]
+  },
+  "control_check": {
+    "benign_request": {
+      "method": "GET",
+      "url": "http://juice-shop.lab:3000/rest/products",
+      "headers": {
+        "Authorization": "Bearer {{s1.token}}"
+      }
+    },
+    "expected": {
+      "status": 200,
+      "body_contains": "products"
+    },
+    "auth_validated": true,
+    "target_reachable": true,
+    "timeout_ms": 5000,
+    "result": "passed"
+  },
+  "replay": {
+    "status": "verified",
+    "result": "vulnerable",
+    "control_check": "passed",
+    "verified_at": "2026-12-14T09:05:00Z",
+    "verifier": "playwright"
+  },
+  "created_at": "2026-12-14T09:05:05Z"
+}
