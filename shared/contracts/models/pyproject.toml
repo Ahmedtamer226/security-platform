@@ -1,0 +1,27 @@
+# DRAFT pending the three-member /shared/ approval (STD s.11). Local and uncommitted.
+#
+# Generated Pydantic models for the shared Red-Blue-GRC contracts (STD s.10):
+# produced by datamodel-code-generator from /shared/contracts/schemas, committed,
+# and imported by all three services as a local path install:
+#     pip install -e ../shared/contracts/models
+# Never edit the generated modules by hand. Regenerate with generate.py (options,
+# class names and the expected classes are in generation.json); "generate.py --check"
+# fails on any difference, for CI.
+#
+# The distribution name is not published on PyPI. Services install it only from
+# this path, never by name, so no index can substitute another package.
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "security-platform-contracts"
+version = "1.0.0"
+description = "Generated Pydantic models for the shared Red-Blue-GRC contracts (DRAFT)."
+requires-python = ">=3.11"
+# typing-extensions: the generated modules import TypeAliasType from it directly.
+dependencies = ["pydantic>=2.11,<3", "typing-extensions>=4.12.2"]
+
+[tool.setuptools.packages.find]
+include = ["platform_contracts*"]

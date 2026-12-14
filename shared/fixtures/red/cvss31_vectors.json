@@ -1,0 +1,120 @@
+{
+  "description": "DRAFT shared fixture (ADR-004 D4). CVSS v3.1 base vectors with published scores, for Red's and GRC's independent calculators. Examples 3-23 transcribed from the metric tables of https://www.first.org/cvss/v3.1/examples (read 2026-12-12); the two shared PoC fixture vectors are added.",
+  "vectors": [
+    {
+      "source": "FIRST CVSS v3.1 example 3 MySQL Stored SQL Injection (CVE-2013-0375)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:L/A:N",
+      "base_score": 6.4
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 4 SSLv3 POODLE (CVE-2014-3566)",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N",
+      "base_score": 3.1
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 5 VMware Guest to Host Escape (CVE-2012-1516)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
+      "base_score": 9.9
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 6 Apache Tomcat XML Parser (CVE-2009-0783)",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:L",
+      "base_score": 4.2
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 7 Cisco IOS Arbitrary Command Execution (CVE-2012-0384)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 7.2
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 8 Apple iWork Denial of Service (CVE-2015-1098)",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 7.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 9 OpenSSL Heartbleed (CVE-2014-0160)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 7.5
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 10 GNU Bash Shellshock (CVE-2014-6271)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 9.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 11 DNS Kaminsky Bug (CVE-2008-1447)",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:H/A:N",
+      "base_score": 6.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 12 Sophos Login Screen Bypass (CVE-2014-2005)",
+      "vector": "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 6.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 13 Joomla Directory Traversal (CVE-2010-0467)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:N/A:N",
+      "base_score": 5.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 14 Cisco Access Control Bypass (CVE-2012-1342)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:L/A:N",
+      "base_score": 5.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 15 Juniper Proxy ARP Denial of Service (CVE-2013-6014)",
+      "vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:C/C:H/I:N/A:H",
+      "base_score": 9.3
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 16 Cantemo Portal Stored XSS (CVE-2019-7551)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:H/I:H/A:H",
+      "base_score": 9.0
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 17 Adobe Acrobat Buffer Overflow (CVE-2009-0658)",
+      "vector": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 7.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 18 Microsoft Windows Bluetooth RCE (CVE-2011-1265)",
+      "vector": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "base_score": 8.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 19 Apple iOS Security Control Bypass (CVE-2014-2019)",
+      "vector": "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N",
+      "base_score": 4.6
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 20 SearchBlox CSRF (CVE-2015-0970)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 8.8
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 21 SSL/TLS MITM (CVE-2014-0224)",
+      "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
+      "base_score": 7.4
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 22 Google Chrome Sandbox Bypass (CVE-2012-5376)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H",
+      "base_score": 9.6
+    },
+    {
+      "source": "FIRST CVSS v3.1 example 23 Google Chrome PDFium JPEG 2000 RCE (CVE-2016-1645)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+      "base_score": 8.8
+    },
+    {
+      "source": "shared/fixtures/red/poc_reflected_xss.json",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+      "base_score": 6.1
+    },
+    {
+      "source": "shared/fixtures/red/poc_chain_idor.json (also STD 6.1 example)",
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+      "base_score": 6.5
+    }
+  ]
+}
