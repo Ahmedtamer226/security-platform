@@ -1,0 +1,399 @@
+"""M02-02 web/session engine - offline slice. Reflected XSS through the gate (stub probe
+for the M04-02 browser), plus error-based-SQLi / CORS / clickjacking detection. Offline."""
+
+from __future__ import annotations
+
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import pytest
+
+from red_team.models.asm import AttackSurfaceMap, Endpoint
+from red_team.models.poc import PocCandidate, PocReplay, ReplayResult, Verifier
+from red_team.orchestrator.business_logic import LoginSpec, VulnInfo
+from red_team.orchestrator.engine import Session, run_engine
+from red_team.orchestrator.governor import GovernorLimits, LoopGovernor
+from red_team.orchestrator.memory import AttemptOutcome, MemoryStore
+from red_team.orchestrator.web_session import (
+    HeaderExposureHypothesis,
+    ReflectedXssHypothesis,
+    SqliErrorHypothesis,
+    WebSessionEngine,
+    WebWeakness,
+    analyze_clickjacking,
+    analyze_cors,
+    detect_error_based_sqli,
+)
+from red_team.reporting.secrets import SecretStore
+from tests.conftest import FIXTURE_DIR, FIXTURE_EXERCISE_RUN_ID, load_json
+from tests.unit.test_replay_engine import StubProbe
+
+HOST = "http://juice-shop.lab:3000"
+TOKEN = "eyJhbGciOiJub25lIn0." + "c3ludGhldGljLWxhYi10b2tlbg" * 2  # synthetic, never real
+CREDS = {"email": "synthetic.alice@juice-shop.lab", "password": "lab-only-pass-1"}
+MARK = "CANARY7x"
+
+XSS_VULN = VulnInfo(
+    category="web",
+    name="Reflected XSS",
+    cwe="CWE-79",
+    mitre_attack_id="T1059.007",
+    cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    cvss_score=6.1,
+)
+
+
+class WebLab:
+    """A synthetic web target: a reflecting search, a SQL-error page, and header variants."""
+
+    def __init__(
+        self,
+        *,
+        xss_sink: str = "attr_double",  # attr_double | encoded | comment | none
+        sql_error: bool = True,
+        cors: str = "reflect",  # reflect | wildcard | safe
+        frame_guard: bool = False,
+        login_ok: bool = True,
+    ) -> None:
+        self.xss_sink = xss_sink
+        self.sql_error = sql_error
+        self.cors = cors
+        self.frame_guard = frame_guard
+        self.login_ok = login_ok
+        self.requests: list[httpx.Request] = []
+        self.transport = httpx.MockTransport(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        path = request.url.path
+        q = parse_qs(urlparse(str(request.url)).query).get("q", [""])[0]
+        if path == "/rest/user/login" and request.method == "POST":
+            if not self.login_ok:
+                return httpx.Response(503, text="maintenance")
+            return httpx.Response(200, json={"authentication": {"token": TOKEN, "bid": 1}})
+        if path == "/rest/products":  # the XSS control request
+            return httpx.Response(200, text="products: apple, banana")
+        if path == "/search":
+            return self._search(q)
+        if path == "/profile":
+            return self._profile()
+        return httpx.Response(404, text="missing")
+
+    def _search(self, q: str) -> httpx.Response:
+        if self.xss_sink == "none":
+            return httpx.Response(200, text="<p>no results</p>")
+        if self.sql_error and "'" in q and MARK not in q:  # the SQLi probe (no XSS marker)
+            return httpx.Response(
+                200, text="You have an error in your SQL syntax; check the manual near ''"
+            )
+        if self.xss_sink == "encoded":  # a filter HTML-encodes the dangerous characters
+            safe = q.replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+            return httpx.Response(200, text=f'<input value="{safe}">')
+        if self.xss_sink == "comment":  # reflected only into a non-executable comment
+            return httpx.Response(200, text=f"<!-- {q} -->")
+        return httpx.Response(200, text=f'<input value="{q}">')  # reflected verbatim
+
+    def _profile(self) -> httpx.Response:
+        headers: dict[str, str] = {}
+        if self.cors == "reflect":
+            headers["Access-Control-Allow-Origin"] = "https://attacker.example"
+            headers["Access-Control-Allow-Credentials"] = "true"
+        elif self.cors == "wildcard":
+            headers["Access-Control-Allow-Origin"] = "*"
+            headers["Access-Control-Allow-Credentials"] = "true"
+        else:
+            headers["Access-Control-Allow-Origin"] = "https://trusted.example"
+        if self.frame_guard:
+            headers["X-Frame-Options"] = "DENY"
+        return httpx.Response(200, json={"ok": True}, headers=headers)
+
+
+@pytest.fixture
+def memory() -> MemoryStore:
+    store = MemoryStore(FIXTURE_EXERCISE_RUN_ID, SecretStore())
+    store.add_surface(AttackSurfaceMap.model_validate(load_json(FIXTURE_DIR / "asm_sample.json")))
+    for eid, path, method in [
+        ("ep-800", "/profile", "GET"),
+    ]:
+        store.add_endpoint(
+            Endpoint.model_validate(
+                {"id": eid, "url": f"{HOST}{path}", "method": method, "source": "crawl"}
+            )
+        )
+    return store
+
+
+def session_for(memory: MemoryStore, guard, correlation, lab: WebLab, **limits) -> Session:
+    governor = LoopGovernor(memory, GovernorLimits(**limits) if limits else None)
+    return Session(
+        guard=guard,
+        correlation=correlation,
+        memory=memory,
+        governor=governor,
+        secrets=memory._store,
+        transport=lab.transport,
+    )
+
+
+def ep(memory: MemoryStore, endpoint_id: str) -> Endpoint:
+    return memory.endpoint(endpoint_id)
+
+
+def login_spec(memory: MemoryStore) -> LoginSpec:
+    return LoginSpec(ep(memory, "ep-001"), CREDS, "$.authentication.token")
+
+
+def xss_hypothesis(memory: MemoryStore) -> ReflectedXssHypothesis:
+    return ReflectedXssHypothesis(
+        asset_id="d8162aaf-6c70-42ed-8e96-7ffa40104d0e",
+        login=login_spec(memory),
+        endpoint=ep(memory, "ep-002"),
+        base_url=f"{HOST}/search",
+        param="q",
+        marker=MARK,
+        control_url=f"{HOST}/rest/products",
+        vulnerability=XSS_VULN,
+    )
+
+
+def sqli_hypothesis(memory: MemoryStore) -> SqliErrorHypothesis:
+    return SqliErrorHypothesis(
+        endpoint=ep(memory, "ep-002"),
+        base_url=f"{HOST}/search",
+        param="q",
+        breaking_value="'",
+        login=login_spec(memory),
+    )
+
+
+def header_hypothesis(memory: MemoryStore) -> HeaderExposureHypothesis:
+    return HeaderExposureHypothesis(endpoint=ep(memory, "ep-800"), url=f"{HOST}/profile")
+
+
+def drive(engine, memory, guard, correlation, lab, verify, **limits):
+    return run_engine(
+        engine,
+        session_for(memory, guard, correlation, lab, **limits),
+        verify_transport=verify.transport,
+        probe=StubProbe(),
+    )
+
+
+# ---- pure analyzers -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("You have an error in your SQL syntax; check the manual", ("mysql",)),
+        ("ORA-00933: SQL command not properly ended", ("oracle",)),
+        ("<p>42 results</p>", ()),
+    ],
+)
+def test_error_based_sqli_detection(body, expected) -> None:
+    assert detect_error_based_sqli(body) == expected
+
+
+def test_cors_reflection_with_credentials_is_flagged() -> None:
+    headers = {
+        "access-control-allow-origin": "https://attacker.example",
+        "access-control-allow-credentials": "true",
+    }
+    w = analyze_cors("https://attacker.example", headers, f"{HOST}/profile", 200)
+    assert w is not None and w.technique == "cors.reflected_origin" and w.severity == "high"
+
+
+def test_cors_wildcard_with_credentials_is_flagged() -> None:
+    headers = {"access-control-allow-origin": "*", "access-control-allow-credentials": "true"}
+    assert analyze_cors("https://attacker.example", headers, HOST, 200).technique == (
+        "cors.wildcard_credentials"
+    )
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"access-control-allow-origin": "https://trusted.example"},  # not the attacker origin
+        {"access-control-allow-origin": "https://attacker.example"},  # no credentials
+        {},
+    ],
+)
+def test_safe_cors_is_not_flagged(headers) -> None:
+    assert analyze_cors("https://attacker.example", headers, HOST, 200) is None
+
+
+def test_clickjacking_is_flagged_when_no_framing_protection() -> None:
+    assert analyze_clickjacking({}, HOST, 200).technique == "clickjacking.framable"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-frame-options": "DENY"},
+        {"content-security-policy": "default-src 'self'; frame-ancestors 'none'"},
+    ],
+)
+def test_framing_protection_is_not_flagged(headers) -> None:
+    assert analyze_clickjacking(headers, HOST, 200) is None
+
+
+# ---- reflected XSS through the gate -------------------------------------------------------
+
+
+def test_reflected_xss_in_an_attribute_is_detected_and_verified(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert len(run.verified) == 1 and run.rejected == ()
+    finding = run.verified[0]
+    assert isinstance(finding, PocReplay) and finding.is_exportable
+    assert finding.vulnerability.cwe == "CWE-79"
+    assert finding.evidence.type.value == "dom_execution"
+    assert finding.replay.verifier is Verifier.PLAYWRIGHT
+    assert finding.assertions.success[0].subject.value == "evidence_observed"
+
+
+def test_xss_without_the_browser_probe_cannot_verify(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = run_engine(
+        engine,
+        session_for(memory, guard, correlation, WebLab()),
+        verify_transport=WebLab().transport,
+    )  # no probe
+    assert run.verified == () and run.rejected[0].result is ReplayResult.INCONCLUSIVE
+
+
+def test_a_marker_that_is_encoded_is_not_proposed(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = drive(
+        engine, memory, guard, correlation, WebLab(xss_sink="encoded"), WebLab(xss_sink="encoded")
+    )
+    assert run.verified == () and run.rejected == ()  # break-out infeasible: never proposed
+    assert memory.failed_attempts()
+
+
+def test_a_marker_that_does_not_reflect_is_not_proposed(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = drive(
+        engine, memory, guard, correlation, WebLab(xss_sink="none"), WebLab(xss_sink="none")
+    )
+    assert run.verified == () and run.rejected == ()
+
+
+# ---- SQLi / CORS / clickjacking detection on the harness ----------------------------------
+
+
+def test_error_based_sqli_is_detected_as_a_weakness_not_a_finding(
+    memory, guard, correlation
+) -> None:
+    engine = WebSessionEngine([sqli_hypothesis(memory)])
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert run.verified == () and run.rejected == ()  # no PoC contract for it yet
+    assert len(engine.weaknesses) == 1
+    w = engine.weaknesses[0]
+    assert w.technique == "sqli.error_based" and "mysql" in w.detail and w.severity == "high"
+    assert any(a.outcome is AttemptOutcome.CANDIDATE for a in memory.attempts())
+
+
+def test_no_sql_error_means_no_weakness(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([sqli_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(sql_error=False), WebLab(sql_error=False))
+    assert engine.weaknesses == []
+
+
+def test_cors_and_clickjacking_are_detected_on_the_harness(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([header_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(cors="reflect"), WebLab())
+    techniques = {w.technique for w in engine.weaknesses}
+    assert techniques == {"cors.reflected_origin", "clickjacking.framable"}
+
+
+def test_safe_headers_leave_no_weakness(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([header_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(cors="safe", frame_guard=True), WebLab())
+    assert engine.weaknesses == []
+
+
+# ---- combined + harness integration -------------------------------------------------------
+
+
+def test_the_engine_runs_all_three_families_in_one_pass(memory, guard, correlation) -> None:
+    engine = WebSessionEngine(
+        [xss_hypothesis(memory), sqli_hypothesis(memory), header_hypothesis(memory)]
+    )
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert len(run.verified) == 1  # only the XSS becomes a finding
+    assert {w.technique for w in engine.weaknesses} >= {"sqli.error_based", "cors.reflected_origin"}
+    # the shared login was sent once across all three hypotheses
+    assert [a.technique for a in memory.attempts()].count("auth.login") == 1
+
+
+def test_the_xss_candidate_is_a_poc_candidate_before_the_gate(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    with session_for(memory, guard, correlation, WebLab()) as session:
+        proposed = list(engine.discover(session))
+    assert len(proposed) == 1 and isinstance(proposed[0], PocCandidate)
+    assert proposed[0].evidence.type.value == "dom_execution"
+
+
+def test_a_failed_login_means_no_xss_candidate(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = drive(engine, memory, guard, correlation, WebLab(login_ok=False), WebLab())
+    assert run.verified == () and run.rejected == ()
+
+
+def test_a_marker_only_in_a_comment_is_not_proposed(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([xss_hypothesis(memory)])
+    run = drive(
+        engine, memory, guard, correlation, WebLab(xss_sink="comment"), WebLab(xss_sink="comment")
+    )
+    assert run.verified == () and run.rejected == ()  # html_comment is not executable
+
+
+def test_a_header_probe_can_carry_a_session_token(memory, guard, correlation) -> None:
+    h = HeaderExposureHypothesis(
+        endpoint=ep(memory, "ep-800"), url=f"{HOST}/profile", login=login_spec(memory)
+    )
+    engine = WebSessionEngine([h])
+    lab = WebLab(cors="reflect")
+    run_engine(
+        engine,
+        session_for(memory, guard, correlation, lab),
+        verify_transport=WebLab().transport,
+        probe=StubProbe(),
+    )
+    profile_req = next(r for r in lab.requests if r.url.path == "/profile")
+    assert profile_req.headers.get("authorization") == f"Bearer {TOKEN}"
+    assert any(w.technique == "cors.reflected_origin" for w in engine.weaknesses)
+
+
+def test_duplicate_probes_are_skipped_for_each_family(memory, guard, correlation) -> None:
+    # all three attack probes were already tried in an earlier turn
+    memory.record_attempt(
+        ep(memory, "ep-002"),
+        {"xss": f"{HOST}/search", "param": "q"},
+        technique="xss.reflected",
+        outcome=AttemptOutcome.FAILED,
+    )
+    memory.record_attempt(
+        ep(memory, "ep-002"),
+        {"sqli": "'"},
+        technique="sqli.error_based",
+        outcome=AttemptOutcome.FAILED,
+    )
+    memory.record_attempt(
+        ep(memory, "ep-800"),
+        {"headers": f"{HOST}/profile"},
+        technique="header.exposure",
+        outcome=AttemptOutcome.FAILED,
+    )
+    engine = WebSessionEngine(
+        [xss_hypothesis(memory), sqli_hypothesis(memory), header_hypothesis(memory)]
+    )
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert run.verified == () and engine.weaknesses == []
+
+
+def test_a_weakness_record_is_frozen() -> None:
+    w = WebWeakness("sqli.error_based", HOST, "db error", "high", 200)
+    with pytest.raises((AttributeError, TypeError)):
+        w.severity = "low"  # type: ignore[misc]
