@@ -28,3 +28,8 @@ runs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local-only files (never committed)
+.venv*/
+_avast_/
+docs/reference/
