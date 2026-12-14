@@ -67,3 +67,43 @@ implement section 6.2 exactly:
 * Generated contract models (Standards s.10) and the shared replay library are separate
   later tasks. When the models are generated, the cross-field rules above stay in a
   handwritten Red validation layer, as s.10 allows for internal models.
+
+## Replay library (R1) decisions open for team review
+
+Recorded 2026-12-14 after the R1 review (`red/src/red_team/verification/`). Blue's M07-04
+retest will use the same library, so each point affects Blue as well as Red.
+
+### R1-a: 401 on a non-setup step
+
+**Status:** open for team decision (needs Youssef's and Hamo's agreement)
+
+STD §5 says auth failure is `inconclusive`. The shared `poc_chain_idor.json` lists
+`status eq 401` on its attack step `s2` as a *failure* (patched) assertion. Currently the
+PoC's assertions decide, so a 401 on `s2` gives `patched`; a failed login or setup step is
+always `inconclusive` (`auth_failed`/`setup_failed`). Pinned, not endorsed, by
+`test_open_team_decision_401_on_the_idor_attack_step_is_currently_patched`.
+Ahmed's leaning: the fixture wins, and STD §5 is clarified so "auth failure" means a failed
+login or setup step only.
+
+### R1-b: contradictory evidence is `inconclusive` (B2)
+
+**Status:** open for team decision (deliberate deviation; Blue to acknowledge)
+
+When every success assertion holds but a failure assertion also holds, the replay returns
+`inconclusive` with reason `contradictory_evidence`, and `promote()` refuses it. This is
+stricter than the literal STD §5 rule, which looks only at the success assertions and the
+control check. It is deliberate: a PoC whose own "patched" signal fires must not be verified
+(anti-hallucination). An unknown failure verdict likewise gives `evidence_unavailable`.
+
+### R1-c: new limits from B4 and H1
+
+**Status:** open for team decision (the URL limit needs a contract change to lift)
+
+* Extracted values may not appear anywhere in a step or control URL (path, query, fragment
+  or host), because `httpx` and the scope guard log request URLs and a value may be a
+  secret. A PoC therefore cannot reuse a discovered object ID in a path until the contract
+  gives extracted values a "non-sensitive" marker. The refusal matches any `{{` in a URL,
+  so the template-style text this ADR keeps as request data (`{{7*7}}`, see Consequences)
+  cannot appear in a replayed URL either; headers and bodies are unaffected.
+* A `ReplayOutcome` is valid only in the process that produced it, and promotes at most
+  once. Promotion must happen right after the replay; a stored or copied outcome is refused.
