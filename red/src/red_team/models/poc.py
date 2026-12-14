@@ -24,6 +24,17 @@ rules a JSON Schema alone cannot express:
 Only verified PoCs cross a service boundary (A1). Unverified candidates are
 Red-internal and use :class:`PocCandidate`, a sibling of :class:`PocReplay` (both
 derive from :class:`PocBase`), which the shared schema rejects.
+
+Generated base models (STD s.10, ADR-004 D8): each contract class subclasses the
+class generated from the schema (``platform_contracts.poc_replay_schema``), so
+field names, order and constraints come from the generated code. Red overrides
+only enums (Red ``StrEnum``s, checked against the generated enums), IDs
+(``UuidV4``), timestamps (``UtcTimestamp``), nested fields (so they hold the Red
+subclasses) and ``headers`` (a plain dict, validated by the generated ``Headers``
+model and then by the stricter Red rule). :class:`PocReplay` also subclasses the
+generated ``PocReplay``. :class:`PocBase`, :class:`PocCandidate` and
+:class:`CandidateReplay` are Red-internal, so they do not derive from generated
+classes; ``tests/contract/test_generated_models.py`` keeps their fields in step.
 """
 
 from __future__ import annotations
@@ -34,28 +45,10 @@ from enum import StrEnum
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import (
-    Field,
-    StrictBool,
-    StrictFloat,
-    StrictInt,
-    StrictStr,
-    field_validator,
-    model_validator,
-)
+from platform_contracts import poc_replay_schema as gen
+from pydantic import Field, field_validator, model_validator
 
-from red_team.models.common import (
-    CVSS31_VECTOR_PATTERN,
-    CWE_PATTERN,
-    MITRE_ATTACK_PATTERN,
-    ContractModel,
-    HttpUrlStr,
-    JsonPath,
-    StepId,
-    StrictNumber,
-    UtcTimestamp,
-    UuidV4,
-)
+from red_team.models.common import ContractModel, UtcTimestamp, UuidV4
 
 #: Headers whose values are secrets and must therefore be placeholders.
 SENSITIVE_HEADERS = frozenset(
@@ -174,6 +167,10 @@ _HEADER_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
 def _check_sensitive_headers(headers: dict[str, str]) -> dict[str, str]:
     """Secret-bearing header values must be placeholders, matched over the whole string.
 
+    The Red rule runs first, for its specific messages and for what the schema
+    pattern lets through; the generated ``Headers`` model (the schema's
+    ``patternProperties``) then runs too:
+
     * ``fullmatch``, not ``match``: with ``match`` the patterns' ``$`` also
       matches before a trailing newline.
     * Control characters (CR, LF, ...) are refused outright, before the pattern.
@@ -189,16 +186,12 @@ def _check_sensitive_headers(headers: dict[str, str]) -> dict[str, str]:
             raise ValueError(
                 f"header {name!r} must use a {{{{sN.name}}}} placeholder, never a live secret"
             )
+    gen.Headers.model_validate(headers)
     return headers
 
 
-class Vulnerability(ContractModel):
+class Vulnerability(gen.Vulnerability, ContractModel):
     category: VulnCategory
-    name: str = Field(min_length=1, max_length=120)
-    cwe: str = Field(pattern=CWE_PATTERN)
-    mitre_attack_id: str = Field(pattern=MITRE_ATTACK_PATTERN)
-    cvss_vector: str = Field(pattern=CVSS31_VECTOR_PATTERN)
-    cvss_score: StrictNumber = Field(ge=0.0, le=10.0)
 
     @field_validator("cvss_score")
     @classmethod
@@ -208,9 +201,7 @@ class Vulnerability(ContractModel):
         return v
 
 
-class PocAuth(ContractModel):
-    required: StrictBool
-    login_step: StepId | None
+class PocAuth(gen.PocAuth, ContractModel):
     session_type: SessionType
 
     @model_validator(mode="after")
@@ -222,30 +213,19 @@ class PocAuth(ContractModel):
         return self
 
 
-class Expected(ContractModel):
-    status: StrictInt = Field(ge=100, le=599)
-    json_path: JsonPath | None
-    body_contains: str | None = Field(min_length=1, max_length=1024)
+class Expected(gen.Expected, ContractModel):
+    pass
 
 
-class ControlExpected(ContractModel):
+class ControlExpected(gen.ControlExpected, ContractModel):
     """The control check's expected response: status plus an optional body marker."""
 
-    status: StrictInt = Field(ge=100, le=599)
-    body_contains: str | None = Field(min_length=1, max_length=1024)
 
-
-class PocStep(ContractModel):
-    step_id: StepId
-    depends_on: list[StepId]
+class PocStep(gen.PocStep, ContractModel):
+    #: ``extract``: values for later ``{{sN.name}}`` placeholders; ``{}`` when none.
     method: PocMethod
-    url: HttpUrlStr
     headers: dict[str, str]
-    body: dict[str, Any] | str | None
-    timeout_ms: StrictInt = Field(ge=100, le=30_000)
     expected: Expected
-    #: Values for later ``{{sN.name}}`` placeholders; ``{}`` when none.
-    extract: dict[str, JsonPath]
 
     @field_validator("headers")
     @classmethod
@@ -253,12 +233,11 @@ class PocStep(ContractModel):
         return _check_sensitive_headers(v)
 
 
-class Evidence(ContractModel):
+class Evidence(gen.Evidence, ContractModel):
+    #: ``artifact_ref``: relative path inside the run's artifact store; never absolute,
+    #: never "..". The pattern's first-char class excludes "/" and ":" so absolute and
+    #: drive paths fail; the schema's ``not`` rule on ".." is enforced below.
     type: EvidenceType
-    detail: str = Field(min_length=1, max_length=1000)
-    #: Relative path inside the run's artifact store; never absolute, never "..".
-    #: The first-char class excludes "/" and ":" so absolute and drive paths fail.
-    artifact_ref: str | None = Field(pattern=r"^[A-Za-z0-9_\-][A-Za-z0-9_\-./]*$", max_length=512)
 
     @field_validator("artifact_ref")
     @classmethod
@@ -268,14 +247,15 @@ class Evidence(ContractModel):
         return v
 
 
-class Assertion(ContractModel):
-    """A machine-decidable check on one step's outcome (s.6.2)."""
+class Assertion(gen.Assertion, ContractModel):
+    """A machine-decidable check on one step's outcome (s.6.2).
 
-    step_id: StepId
+    ``value`` keeps the generated type ``StrictBool | StrictInt | StrictFloat |
+    StrictStr`` (a generator type override): ``1`` stays an integer, ``1.0`` a float.
+    """
+
     subject: AssertionSubject
     op: AssertionOp
-    value: StrictBool | StrictInt | StrictFloat | StrictStr
-    json_path: JsonPath | None
 
     @model_validator(mode="after")
     def _json_path_only_for_json_path_value(self) -> Assertion:
@@ -287,14 +267,13 @@ class Assertion(ContractModel):
         return self
 
 
-class Assertions(ContractModel):
+class Assertions(gen.Assertions, ContractModel):
     success: list[Assertion] = Field(min_length=1)
     failure: list[Assertion]
 
 
-class BenignRequest(ContractModel):
+class BenignRequest(gen.BenignRequest, ContractModel):
     method: PocMethod
-    url: HttpUrlStr
     headers: dict[str, str]
 
     @field_validator("headers")
@@ -303,12 +282,9 @@ class BenignRequest(ContractModel):
         return _check_sensitive_headers(v)
 
 
-class ControlCheck(ContractModel):
+class ControlCheck(gen.ControlCheck, ContractModel):
     benign_request: BenignRequest
     expected: ControlExpected
-    auth_validated: StrictBool
-    target_reachable: StrictBool
-    timeout_ms: StrictInt = Field(ge=100, le=30_000)
     result: CheckResult
 
     @model_validator(mode="after")
@@ -332,7 +308,7 @@ def _check_outcome_rule(result: ReplayResult | None, control_check: CheckResult)
         )
 
 
-class Replay(ContractModel):
+class Replay(gen.Replay, ContractModel):
     status: ReplayStatus
     result: ReplayResult
     control_check: CheckResult
@@ -456,8 +432,12 @@ class PocBase(ContractModel):
         return outside
 
 
-class PocReplay(PocBase):
-    """The shared PoC v1.0 contract, exactly as GRC stores it and Blue replays it."""
+class PocReplay(PocBase, gen.PocReplay):
+    """The shared PoC v1.0 contract, exactly as GRC stores it and Blue replays it.
+
+    Also a subclass of the generated ``PocReplay``; the Red field types of
+    :class:`PocBase` take precedence over the generated ones.
+    """
 
     replay: Replay
 

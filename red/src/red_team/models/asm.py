@@ -4,24 +4,30 @@ every attack engine and the orchestrator (M03).
 Contract: ``shared/contracts/schemas/attack_surface_map.schema.json``.
 Every endpoint records its ``source`` - the oral-defence evidence that
 discovery was dynamic and nothing was hard-coded to one target app.
+
+Each class subclasses the model generated from that schema (STD s.10, ADR-004
+D8; ``platform_contracts.attack_surface_map_schema``), so field names, order and
+constraints come from the generated code. Red overrides only:
+
+* enums, with Red's ``StrEnum`` (``tests/contract/test_generated_models.py``
+  checks their values against the generated enums);
+* ``exercise_run_id`` (``UuidV4``) and ``generated_at`` (``UtcTimestamp``);
+* nested fields, so they hold the Red subclasses;
+* ``params`` and ``fields``: the generator makes these optional arrays nullable,
+  which the schema does not allow; Red keeps them non-null with ``[]`` as default.
+
+The cross-reference rules in :class:`AttackSurfaceMap` are Red's own. The
+schema's ``uniqueItems`` on ``sources_used`` is enforced by the generated model.
 """
 
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Literal
 
-from pydantic import Field, StrictBool, model_validator
+from platform_contracts import attack_surface_map_schema as gen
+from pydantic import Field, StrictStr, model_validator
 
-from red_team.models.common import (
-    ContractModel,
-    EndpointId,
-    FormId,
-    HttpMethod,
-    HttpUrlStr,
-    UtcTimestamp,
-    UuidV4,
-)
+from red_team.models.common import ContractModel, HttpMethod, UtcTimestamp, UuidV4
 
 
 class EndpointSource(StrEnum):
@@ -66,52 +72,35 @@ class SameSite(StrEnum):
     NONE = "None"
 
 
-class Param(ContractModel):
-    name: str = Field(min_length=1, max_length=256)
+class Param(gen.Param, ContractModel):
     location: ParamLocation
     type: ParamType
 
 
-class Endpoint(ContractModel):
-    id: EndpointId
-    url: HttpUrlStr
+class Endpoint(gen.Endpoint, ContractModel):
     method: HttpMethod
     source: EndpointSource
-    content_type: str | None = Field(default=None, max_length=256)
-    auth_required: StrictBool = False
     params: list[Param] = Field(default_factory=list)
 
 
-class Form(ContractModel):
-    id: FormId
-    action: str = Field(min_length=1, max_length=2048)  # path or absolute URL, as found
+class Form(gen.Form, ContractModel):
+    # ``action`` is a path or absolute URL, as found.
     method: FormMethod  # HTML forms only submit GET or POST
-    fields: list[str] = Field(default_factory=list)
-    csrf: StrictBool
+    fields: list[StrictStr] = Field(default_factory=list)
 
 
-class Cookie(ContractModel):
-    name: str = Field(min_length=1, max_length=256)
-    http_only: StrictBool
-    secure: StrictBool | None = None
+class Cookie(gen.Cookie, ContractModel):
     same_site: SameSite | None = None
 
 
-class SessionInfo(ContractModel):
+class SessionInfo(gen.SessionInfo, ContractModel):
     auth_type: AuthType
-    login_endpoint: EndpointId | None = None
-    token_location: str | None = Field(
-        default=None, pattern=r"^(header|cookie|body):[A-Za-z0-9_\-.$\[\]]+$"
-    )
 
 
-class AttackSurfaceMap(ContractModel):
-    asm_version: Literal["1.0"]
+class AttackSurfaceMap(gen.AttackSurfaceMap, ContractModel):
+    #: ``in_scope``, plan rule 7: discovery never grants scope. Recon writes False
+    #: for any newly discovered target; only the scope guard + a human can set True.
     exercise_run_id: UuidV4
-    target: HttpUrlStr
-    #: Plan rule 7: discovery never grants scope. Recon writes False for any
-    #: newly discovered target; only the scope guard + a human can set True.
-    in_scope: StrictBool
     generated_at: UtcTimestamp
     endpoints: list[Endpoint]
     forms: list[Form]
@@ -125,9 +114,6 @@ class AttackSurfaceMap(ContractModel):
         dupes = sorted({i for i in ids if ids.count(i) > 1})
         if dupes:
             raise ValueError(f"duplicate local ids: {dupes}")
-
-        if len(set(self.sources_used)) != len(self.sources_used):
-            raise ValueError("sources_used must not contain duplicates")
 
         missing = {e.source for e in self.endpoints} - set(self.sources_used)
         if missing:

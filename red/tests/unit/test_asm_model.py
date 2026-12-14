@@ -43,7 +43,8 @@ def test_endpoint_lookup_unknown(fixture_doc) -> None:
         (lambda d: d["endpoints"].append(dict(d["endpoints"][0])), "duplicate local ids"),
         (lambda d: d["session"].update(login_endpoint="ep-404"), "not an endpoint id"),
         (lambda d: d.update(sources_used=["crawl", "js", "openapi"]), "not listed in sources_used"),
-        (lambda d: d.update(sources_used=["crawl", "crawl", "js", "openapi", "har"]), "duplicates"),
+        # uniqueItems: enforced by the generated model (its message names no field)
+        (lambda d: d.update(sources_used=["crawl", "crawl", "js", "openapi", "har"]), "unique"),
     ],
 )
 def test_cross_field_rules(fixture_doc, mutate, msg: str) -> None:
