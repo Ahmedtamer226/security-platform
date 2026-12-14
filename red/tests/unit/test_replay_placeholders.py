@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from red_team.models.poc import EvidenceType, PocStep
-from red_team.reporting.export_guard import SecretStore
+from red_team.reporting.secrets import SecretStore
 from red_team.verification.placeholders import (
     MAX_VALUE_LENGTH,
     PlaceholderError,

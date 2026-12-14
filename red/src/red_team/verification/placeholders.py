@@ -12,7 +12,7 @@ Rules for extracted values:
   ``null``, objects, lists and absent paths are refused (``extraction_failed``);
 * at most :data:`MAX_VALUE_LENGTH` characters, and no control characters, so a value
   can never inject a header line or a request line;
-* every value goes into the run's :class:`~red_team.reporting.export_guard.SecretStore`
+* every value goes into the run's :class:`~red_team.reporting.secrets.SecretStore`
   (in memory only), so the export guard can later refuse any finding that carries it.
 
 Rendering:
@@ -37,7 +37,7 @@ from typing import Any, Final
 from urllib.parse import quote
 
 from red_team.models.poc import PLACEHOLDER_RE, PocStep
-from red_team.reporting.export_guard import SecretStore
+from red_team.reporting.secrets import SecretStore
 from red_team.verification.jsonpath import MISSING, evaluate
 
 MAX_VALUE_LENGTH: Final = 4096

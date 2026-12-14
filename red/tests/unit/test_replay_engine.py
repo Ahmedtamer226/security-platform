@@ -27,7 +27,7 @@ from red_team.models.poc import (
     ReplayResult,
     Verifier,
 )
-from red_team.reporting.export_guard import SecretStore
+from red_team.reporting.secrets import SecretStore
 from red_team.scope import PinnedHTTPTransport
 from red_team.verification import (
     NoEvidenceProbe,
@@ -664,7 +664,7 @@ def test_the_package_does_not_depend_on_recon_or_the_orchestrator() -> None:
     allowed = (
         "red_team.models",
         "red_team.scope",
-        "red_team.reporting.export_guard",
+        "red_team.reporting.secrets",
         "red_team.verification",
     )
     folder = Path(verification_pkg.__file__).parent

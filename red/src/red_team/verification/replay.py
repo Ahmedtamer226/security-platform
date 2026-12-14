@@ -59,7 +59,7 @@ only, never in a URL: ``httpx`` and the scope guard both log request URLs. A val
 placed in a header must be printable ASCII. :class:`ReplayOutcome` carries step IDs,
 status codes, timings and fixed reason codes, never a URL, header, body or value.
 Extracted values go into the caller's
-:class:`~red_team.reporting.export_guard.SecretStore`. The single log line has the
+:class:`~red_team.reporting.secrets.SecretStore`. The single log line has the
 PoC ID, result and reason code only.
 
 **Provenance.** Each outcome returned by :func:`replay` is registered by identity,
@@ -94,7 +94,7 @@ from red_team.models.poc import (
     ReplayResult,
     Verifier,
 )
-from red_team.reporting.export_guard import SecretStore
+from red_team.reporting.secrets import SecretStore
 from red_team.scope import (
     AttackStage,
     CorrelationContext,
