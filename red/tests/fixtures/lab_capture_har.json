@@ -1,0 +1,222 @@
+{
+  "_comment": "Synthetic HAR 1.2 capture of the lab app (M02-01 import tests). Token values are fake placeholders.",
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "synthetic-fixture",
+      "version": "1"
+    },
+    "entries": [
+      {
+        "request": {
+          "method": "POST",
+          "url": "http://juice-shop.lab:3000/rest/user/login",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"email\": \"lab-user@lab.invalid\", \"password\": \"synthetic-password\"}"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": [
+            {
+              "name": "Set-Cookie",
+              "value": "token=eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAic3ludGhldGljLXVzZXIiLCAibGFiIjogdHJ1ZX0.c3ludGhldGljLXNpZ25hdHVyZQ; Path=/"
+            }
+          ],
+          "content": {
+            "mimeType": "application/json",
+            "text": "{\"authentication\": {\"token\": \"eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAic3ludGhldGljLXVzZXIiLCAibGFiIjogdHJ1ZX0.c3ludGhldGljLXNpZ25hdHVyZQ\", \"umail\": \"lab-user@lab.invalid\"}}"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://juice-shop.lab:3000/api/products/7",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAic3ludGhldGljLXVzZXIiLCAibGFiIjogdHJ1ZX0.c3ludGhldGljLXNpZ25hdHVyZQ"
+            }
+          ],
+          "cookies": [],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://juice-shop.lab:3000/api/products/12",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAic3ludGhldGljLXVzZXIiLCAibGFiIjogdHJ1ZX0.c3ludGhldGljLXNpZ25hdHVyZQ"
+            }
+          ],
+          "cookies": [],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://juice-shop.lab:3000/api/products?limit=5",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": [
+            {
+              "name": "limit",
+              "value": "5"
+            },
+            {
+              "name": "sort",
+              "value": "7"
+            }
+          ]
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "http://juice-shop.lab:3000/api/baskets/3/items",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJzdWIiOiAic3ludGhldGljLXVzZXIiLCAibGFiIjogdHJ1ZX0.c3ludGhldGljLXNpZ25hdHVyZQ"
+            }
+          ],
+          "cookies": [],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/json",
+            "text": "{\"ProductId\": \"7\", \"quantity\": 1, \"note\": null}"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://juice-shop.lab:3000/rest/basket/3",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": []
+        },
+        "response": {
+          "status": 401,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "http://juice-shop.lab:3000/profile",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": [],
+          "postData": {
+            "mimeType": "application/x-www-form-urlencoded",
+            "params": [
+              {
+                "name": "username",
+                "value": "lab"
+              },
+              {
+                "name": "age",
+                "value": "30"
+              }
+            ]
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "text/html"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "url": "http://public.example/beacon",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "PROPFIND",
+          "url": "http://juice-shop.lab:3000/rest/legacy/props",
+          "httpVersion": "HTTP/1.1",
+          "headers": [],
+          "cookies": [],
+          "queryString": []
+        },
+        "response": {
+          "status": 200,
+          "headers": [],
+          "content": {
+            "mimeType": "application/json"
+          }
+        }
+      },
+      {
+        "request": {
+          "url": "http://juice-shop.lab:3000/no-method"
+        }
+      },
+      "not-an-entry"
+    ]
+  }
+}

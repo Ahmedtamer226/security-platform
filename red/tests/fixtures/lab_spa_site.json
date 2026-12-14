@@ -1,0 +1,28 @@
+{
+  "_comment": "Synthetic lab single-page app for M02-01 merge tests (httpx.MockTransport only). Not a real application.",
+  "base": "http://juice-shop.lab:3000",
+  "pages": {
+    "/": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><head><script src=\"/main.js\"></script><script src=\"http://public.example/analytics.js\"></script><script>window.cfg = { health: '/api/health' };</script></head><body><a href=\"/login\">Log in</a></body></html>"
+    },
+    "/login": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "set-cookie": "language=en; Path=/"
+      },
+      "body": "<form method=\"post\" action=\"/rest/user/login\"><input type=\"email\" name=\"email\"><input type=\"password\" name=\"password\"></form>"
+    },
+    "/main.js": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/javascript"
+      },
+      "body": "\n// synthetic lab single-page app bundle\nconst api = '/api';\nfunction loadProducts() { return fetch('/api/products?limit=20&sort=name'); }\nfunction product(id) { return this.http.get('/api/products/' + id); }\nfunction addToBasket(basketId, item) {\n  return fetch(`/api/baskets/${basketId}/items`, { method: 'POST', body: JSON.stringify(item) });\n}\nfunction review(id) { return axios.put(`/api/products/${id}/reviews`, {}); }\nfunction remove(id) { return axios.delete('/api/products/' + id); }\nfunction legacy() { const x = new XMLHttpRequest(); x.open('PROPFIND', '/rest/legacy/props'); }\nfunction whoami() { return this.http.get('/rest/user/whoami'); }\nconst ADMIN_ROUTE = '/rest/admin/application-version';\nconst CDN = 'https://cdn.public.example/lib.js';\nconst dyn = fetch(base + path);\nconst tracking = fetch('http://public.example/collect?id=1', { method: 'POST' });\n"
+    }
+  }
+}

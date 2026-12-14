@@ -1,0 +1,105 @@
+{
+  "_comment": "Synthetic seeded lab shop served by httpx.MockTransport in crawler tests. Not a real application; no real data.",
+  "base": "http://juice-shop.lab:3000",
+  "pages": {
+    "/": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "set-cookie": "session=synthetic-session-value; Path=/; HttpOnly; SameSite=Lax"
+      },
+      "body": "<!doctype html><html><body><a href=\"/products?page=1\">Products</a> <a href=\"/products?page=2\">Next</a> <a href=\"/products?page=1&amp;sort=price\">By price</a> <a href=\"/search?q=apple\">Search</a> <a href=\"/login\">Log in</a> <a href=\"/about#team\">About</a> <a href=\"#top\">Top</a> <a href=\"javascript:void(0)\">js</a> <a href=\"mailto:shop@lab.invalid\">mail</a> <a href=\"http://public.example/partner\">Partner</a> <a href=\"http://flask-lab.lab:5000/\">Other lab app</a> <a href=\"/old-about\">Old about</a> <a href=\"/admin\">Admin</a> <a href=\"/redirect-out\">Out</a> <img src=\"/static/logo.png\"> <a href=\"/static/logo.png\">Logo</a></body></html>"
+    },
+    "/products": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/products/42\">Item 42</a> <a href=\"/\">Home</a></body></html>"
+    },
+    "/products/42": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><form method=\"post\" action=\"/basket\"><input type=\"hidden\" name=\"productId\" value=\"42\"><input type=\"number\" name=\"quantity\" value=\"1\"><input type=\"hidden\" name=\"csrf_token\" value=\"synthetic-csrf\"><input type=\"submit\" value=\"Add\"></form></body></html>"
+    },
+    "/search": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><form action=\"/search\"><input name=\"q\"><button type=\"submit\">Go</button></form></body></html>"
+    },
+    "/login": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><form method=\"POST\" action=\"/rest/user/login\"><input type=\"email\" name=\"email\"><input type=\"password\" name=\"password\"><input type=\"hidden\" name=\"_csrf\" value=\"synthetic\"><input type=\"submit\"></form></body></html>"
+    },
+    "/about": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/deep/1\">Deeper</a></body></html>"
+    },
+    "/deep/1": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/deep/2\">Deeper</a></body></html>"
+    },
+    "/deep/2": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/deep/3\">Deeper</a></body></html>"
+    },
+    "/deep/3": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/deep/4\">Deeper</a></body></html>"
+    },
+    "/deep/4": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<!doctype html><html><body><a href=\"/deep/5\">Deeper</a></body></html>"
+    },
+    "/old-about": {
+      "status": 301,
+      "headers": {
+        "location": "/about"
+      },
+      "body": ""
+    },
+    "/admin": {
+      "status": 403,
+      "headers": {
+        "content-type": "text/html; charset=utf-8"
+      },
+      "body": "<p>Forbidden</p>"
+    },
+    "/redirect-out": {
+      "status": 302,
+      "headers": {
+        "location": "http://169.254.169.254/latest/"
+      },
+      "body": ""
+    },
+    "/static/logo.png": {
+      "status": 200,
+      "headers": {
+        "content-type": "image/png"
+      },
+      "body": "PNG-BYTES"
+    }
+  }
+}
