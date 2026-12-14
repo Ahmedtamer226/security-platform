@@ -11,7 +11,12 @@ connection". Two layers give that property:
    connection pool whose network backend re-vets the host at connect time and
    connects only to the vetted IPs (``pinned_backend.py``). This closes the
    resolve-then-connect DNS-rebinding (TOCTOU) gap.
-3. Every request, redirect hops included, carries the API-02 correlation
+3. The ``Host`` header must equal the checked URL's authority. The lab proxy
+   routes ``juice-shop.lab`` and ``flask-lab.lab`` by hostname (STD s.8), so a
+   different ``Host`` on an allowed URL would reach a site the guard never
+   checked, through the vetted proxy IP. A request with a different or a
+   duplicated ``Host`` is refused before it is sent.
+4. Every request, redirect hops included, carries the API-02 correlation
    headers ``X-Exercise-Run-ID`` / ``X-Attack-Stage`` (SRS M01-03), taken from a
    required ``CorrelationContext`` and overwriting any caller-supplied value.
 
@@ -35,7 +40,8 @@ from red_team.scope.correlation import (
     apply_correlation_headers,
     require_correlation,
 )
-from red_team.scope.guard import ScopeGuard
+from red_team.scope.errors import OutOfScopeError
+from red_team.scope.guard import ScopeDecision, ScopeGuard, ScopeReason
 from red_team.scope.pinned_backend import AsyncPinnedNetworkBackend, PinnedNetworkBackend
 
 # Most specific first: the first match wins.
@@ -180,6 +186,26 @@ class AsyncPinnedHTTPTransport(httpx.AsyncBaseTransport):
         await self._pool.aclose()
 
 
+def _ensure_host_header_matches_url(request: httpx.Request) -> None:
+    """Exactly one ``Host`` header, equal (case-insensitively) to the URL authority.
+
+    httpx sets ``Host`` from the URL itself (and again on each redirect hop), so
+    only a caller-supplied override can fail this check.
+    """
+    values = request.headers.get_list("host")
+    expected = request.url.netloc.decode("ascii").lower()
+    if len(values) != 1 or values[0].lower() != expected:
+        raise OutOfScopeError(
+            ScopeDecision(
+                str(request.url),
+                False,
+                ScopeReason.HOST_HEADER_MISMATCH,
+                "the Host header must be exactly the URL's host[:port]",
+                request.url.host,
+            )
+        )
+
+
 def _require_safe_inner(inner: object, allowed: tuple[type, ...]) -> None:
     """Only pinned transports (production) or MockTransport (tests, no I/O) may sit inside."""
     if not isinstance(inner, allowed):
@@ -190,9 +216,9 @@ def _require_safe_inner(inner: object, allowed: tuple[type, ...]) -> None:
 class ScopeGuardedTransport(httpx.BaseTransport):
     """Scope check + API-02 correlation headers on every request and redirect hop.
 
-    Order per request: (1) the URL scope check, (2) overwrite
-    ``X-Exercise-Run-ID`` / ``X-Attack-Stage`` from the correlation context,
-    (3) hand on to the pinned inner transport, which re-vets at connect time.
+    Order per request: (1) the URL scope check, (2) the ``Host`` header check,
+    (3) overwrite ``X-Exercise-Run-ID`` / ``X-Attack-Stage`` from the correlation
+    context, (4) hand on to the pinned inner transport, which re-vets at connect time.
     A missing context is refused at construction, so no request can be sent
     untagged.
     """
@@ -221,6 +247,7 @@ class ScopeGuardedTransport(httpx.BaseTransport):
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         self._guard.ensure_in_scope(str(request.url))  # raises OutOfScopeError
+        _ensure_host_header_matches_url(request)
         apply_correlation_headers(request.headers, self._correlation)  # SRS M01-03
         return self._inner.handle_request(request)
 
@@ -255,6 +282,7 @@ class AsyncScopeGuardedTransport(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         self._guard.ensure_in_scope(str(request.url))
+        _ensure_host_header_matches_url(request)
         apply_correlation_headers(request.headers, self._correlation)
         return await self._inner.handle_async_request(request)
 

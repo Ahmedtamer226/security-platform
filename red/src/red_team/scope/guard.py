@@ -46,6 +46,8 @@ class ScopeReason(StrEnum):
     RESOLUTION_FAILED = "resolution_failed"
     IP_HARD_DENIED = "ip_hard_denied"
     IP_NOT_IN_ALLOWED_NETWORK = "ip_not_in_allowed_network"
+    #: Transport level: the Host header names another site than the checked URL.
+    HOST_HEADER_MISMATCH = "host_header_mismatch"
 
 
 @dataclass(frozen=True, slots=True)
