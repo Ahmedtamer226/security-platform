@@ -21,6 +21,12 @@ dev = [
     "jsonschema>=4.21",
     "ruff>=0.5",
 ]
+# M04-02 headless-browser DOM-execution verifier (Playwright). Optional and heavy
+# (ships a Chromium download), so it is kept out of the core runtime: offline work and
+# the non-browser engines install without it. The probe imports playwright lazily.
+browser = [
+    "playwright>=1.40,<2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
