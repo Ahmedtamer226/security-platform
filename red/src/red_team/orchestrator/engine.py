@@ -32,7 +32,7 @@ from typing import Any, Protocol, runtime_checkable
 import httpx
 
 from red_team.models.asm import Endpoint
-from red_team.models.poc import PocCandidate, PocReplay, ReplayResult
+from red_team.models.poc import EvidenceType, PocCandidate, PocReplay, ReplayResult
 from red_team.orchestrator.context_inspector import Reflection, inspect_reflections
 from red_team.orchestrator.governor import LoopGovernor, SkipAttemptError, StopRunError
 from red_team.orchestrator.memory import AttemptOutcome, MemoryStore
@@ -226,16 +226,25 @@ def run_engine(
     *,
     verify_transport: httpx.MockTransport,
     probe: EvidenceProbe | None = None,
+    probes: Mapping[EvidenceType, EvidenceProbe] | None = None,
 ) -> EngineRun:
     """Drive ``engine`` and verify every candidate it proposes through the R1 gate.
 
     ``verify_transport`` backs the deterministic replay (offline: an ``httpx.MockTransport``).
     Returns only verified findings, plus the candidates the gate rejected.
+
+    A probe answers ``evidence_observed`` only for the one evidence type its verifier names,
+    so a run that mixes evidence kinds (the web engine's DOM/OOB/timing candidates) passes
+    ``probes``, a mapping from evidence type to the probe that verifies it; each candidate is
+    gated with the probe its own ``evidence.type`` selects. ``probe`` is the single-probe
+    shortcut for a run of one evidence kind. Give one or the other, not both.
     """
     if not isinstance(engine, Engine):
         raise TypeError("run_engine needs an Engine (name + discover)")
     if type(verify_transport) is not httpx.MockTransport:
         raise ValueError("offline only: verify_transport must be an httpx.MockTransport")
+    if probe is not None and probes is not None:
+        raise ValueError("pass either probe or probes, not both")
     verified: list[PocReplay] = []
     rejected: list[RejectedCandidate] = []
     stopped: str | None = None
@@ -243,7 +252,8 @@ def run_engine(
         candidates = engine.discover(session)
         try:
             for candidate in candidates:
-                finding = _gate(session, candidate, verify_transport, probe, rejected)
+                chosen = probes.get(candidate.evidence.type) if probes is not None else probe
+                finding = _gate(session, candidate, verify_transport, chosen, rejected)
                 if finding is not None:
                     verified.append(finding)
         except StopRunError as stop:

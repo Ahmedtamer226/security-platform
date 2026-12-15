@@ -1,25 +1,37 @@
 """M02-02 web & session exploitation engine - offline slice (SRS M02-02, P1).
 
 The SRS asks this engine to test XSS, SQLi (error/boolean/time), SSRF, session
-fixation/hijacking, CORS misconfiguration and clickjacking. This module is the part that
-needs no out-of-band verifier, so it ships now:
+fixation/hijacking, CORS misconfiguration and clickjacking. This module ships the parts
+whose proof an offline-testable verifier can supply:
 
 * **reflected XSS** - inject a marker, let the M03-02 inspector classify the sink context
   and the surviving characters, and when a break-out is feasible, build a ``dom_execution``
-  :class:`~red_team.models.poc.PocCandidate`. Execution itself is proved by the headless
-  browser (M04-02/Playwright); the harness gate verifies the candidate once that probe
-  observes it, which the tests stand in for with a stub probe;
+  :class:`~red_team.models.poc.PocCandidate`. Execution is proved by the headless browser
+  (M04-02/Playwright); the harness gate verifies the candidate once that probe observes it;
+* **blind SSRF** - feed a correlation URL under the configured OOB host to a server-side
+  fetch and build an ``oob_callback`` candidate. The callback, not the response, is the
+  proof: the :class:`~red_team.verification.oob_probe.OobCallbackProbe` (M04-02) ties a
+  listener hit back to the step by the token the URL carries;
+* **time-based blind SQLi** - inject a delay payload and build a ``timing_diff`` candidate.
+  The response body is unchanged, so the
+  :class:`~red_team.verification.timing_probe.ResponseDiffProbe` (M04-02) proves it from a
+  statistical timing difference against a benign baseline;
 * **error-based SQLi, CORS and clickjacking** - detected on the harness via
   :func:`detect_error_based_sqli`, :func:`analyze_cors` and :func:`analyze_clickjacking`,
   and reported as :class:`WebWeakness` records (not findings).
 
-Why those three are not yet findings: PoC v1.0 has no ``EvidenceType`` for a SQL-error
-leak or a header misconfiguration (its non-probe kinds are cross-account, state-change and
+Why those three stay weaknesses: PoC v1.0 has no ``EvidenceType`` for a SQL-error leak or a
+header misconfiguration (its non-probe kinds are cross-account, state-change and
 prompt-leak), and its ``AssertionSubject`` set has no ``header`` subject, so a CORS or
 clickjacking fact cannot be written as a PoC assertion at all. Rather than mislabel them,
 the engine surfaces them for triage and leaves the representation to a shared-contract
-decision. Blind-SQLi timing, SSRF OOB callbacks and DOM execution itself are M04-02.
+decision (ADR-005).
 
+The three probe-backed candidates assert ``evidence_observed`` on the attack step, so the
+proof source is always an :class:`~red_team.verification.probes.EvidenceProbe`, never the
+engine's own read of the response. A run that mixes them verifies each through the probe
+its evidence type names: the harness (:func:`~red_team.orchestrator.engine.run_engine`)
+selects that probe per candidate from its ``probes`` mapping.
 Detection logic only: it runs on the :mod:`~red_team.orchestrator.engine` harness, so the
 governor, scope guard, memory and the R1 gate all apply. Nothing here builds a PocReplay.
 """
@@ -115,12 +127,67 @@ class HeaderExposureHypothesis:
     technique: str = "header.exposure"
 
 
-Hypothesis = ReflectedXssHypothesis | SqliErrorHypothesis | HeaderExposureHypothesis
+@dataclass(frozen=True, slots=True)
+class SsrfHypothesis:
+    """Blind SSRF: a parameter whose value a server-side fetch dereferences.
+
+    The out-of-band URL carries a per-exercise correlation token under the configured OOB
+    host and rides in the query, so the replayed step's URL carries that token and the
+    :class:`~red_team.verification.oob_probe.OobCallbackProbe` can tie a listener hit back
+    to this step. The proof is the callback, not the response, so the harness gate verifies
+    the candidate only once that probe observes it.
+    """
+
+    asset_id: str
+    login: LoginSpec
+    endpoint: Endpoint
+    base_url: str  # the request URL without the injected parameter
+    param: str  # the parameter that reaches a server-side fetch
+    oob_url: str  # the OOB listener URL, token under the configured OOB host
+    control_url: str  # a benign authed URL that returns 200 (the control request)
+    vulnerability: VulnInfo
+    technique: str = "ssrf.oob"
+    forbidden_status: int = 403
+    evidence_detail: str = "synthetic fixture: the server fetched the out-of-band URL"
+
+
+@dataclass(frozen=True, slots=True)
+class BlindSqliTimingHypothesis:
+    """Time-based blind SQLi: an injected delay payload that makes the response an outlier.
+
+    The response body is identical whether or not the injection fires, so the proof is the
+    statistical timing difference the
+    :class:`~red_team.verification.timing_probe.ResponseDiffProbe` measures against a benign
+    baseline, not anything the engine can read from the body.
+    """
+
+    asset_id: str
+    login: LoginSpec
+    endpoint: Endpoint
+    base_url: str  # the request URL without the injected parameter
+    param: str  # the injectable parameter
+    delay_payload: str  # a value that makes a vulnerable backend sleep
+    control_url: str  # a benign authed URL that returns 200 (the control request)
+    vulnerability: VulnInfo
+    technique: str = "sqli.time_based"
+    forbidden_status: int = 403
+    evidence_detail: str = (
+        "synthetic fixture: the injected delay made the response a timing outlier"
+    )
+
+
+Hypothesis = (
+    ReflectedXssHypothesis
+    | SqliErrorHypothesis
+    | HeaderExposureHypothesis
+    | SsrfHypothesis
+    | BlindSqliTimingHypothesis
+)
 
 
 @dataclass(slots=True)
 class WebSessionEngine:
-    """An M02-02 engine. Yields verifiable XSS candidates; records the rest as weaknesses."""
+    """An M02-02 engine. Yields probe-verified candidates; records the rest as weaknesses."""
 
     hypotheses: Sequence[Hypothesis]
     name: str = "web-session"
@@ -132,6 +199,14 @@ class WebSessionEngine:
             session.begin_step()
             if isinstance(hypothesis, ReflectedXssHypothesis):
                 candidate = self._reflected_xss(session, hypothesis, tokens)
+                if candidate is not None:
+                    yield candidate
+            elif isinstance(hypothesis, SsrfHypothesis):
+                candidate = self._ssrf(session, hypothesis, tokens)
+                if candidate is not None:
+                    yield candidate
+            elif isinstance(hypothesis, BlindSqliTimingHypothesis):
+                candidate = self._blind_sqli_timing(session, hypothesis, tokens)
                 if candidate is not None:
                     yield candidate
             elif isinstance(hypothesis, SqliErrorHypothesis):
@@ -234,6 +309,90 @@ class WebSessionEngine:
             success=[_assert(ATTACK_STEP, "evidence_observed", "eq", True)],
             failure=[_assert(ATTACK_STEP, "status", "eq", h.forbidden_status)],
             evidence_type="dom_execution",
+            evidence_detail=h.evidence_detail,
+            control_url=h.control_url,
+        )
+        return PocCandidate.model_validate(data)
+
+    # ---- blind SSRF (OOB callback) ---------------------------------------------------
+
+    def _ssrf(
+        self, session: Session, h: SsrfHypothesis, tokens: dict[str, str | None]
+    ) -> PocCandidate | None:
+        token = self._token(session, h.login, tokens)
+        if token is None:
+            return None
+        # the OOB URL rides in the query unencoded, so the token stays a clean label in the
+        # replayed step's URL for the OobCallbackProbe to read (percent-encoding %2f would
+        # fuse onto it); the wire request still encodes it, and its host is in scope
+        attack_url = f"{h.base_url}?{h.param}={h.oob_url}"
+        result = session.send(
+            ProbeSpec(
+                h.endpoint,
+                technique=h.technique,
+                payload={"ssrf": h.base_url, "param": h.param},
+                url=attack_url,
+                headers=_bearer(token),
+            )
+        )
+        if result.skipped or result.status is None:
+            return None
+        # a blind callback leaves no trace in this response; the OOB probe is the arbiter
+        session.record(result, AttemptOutcome.CANDIDATE)
+        return self._probe_candidate(session, h, attack_url, "oob_callback")
+
+    # ---- time-based blind SQLi -------------------------------------------------------
+
+    def _blind_sqli_timing(
+        self, session: Session, h: BlindSqliTimingHypothesis, tokens: dict[str, str | None]
+    ) -> PocCandidate | None:
+        token = self._token(session, h.login, tokens)
+        if token is None:
+            return None
+        attack_url = f"{h.base_url}?{h.param}={quote(h.delay_payload, safe='')}"
+        result = session.send(
+            ProbeSpec(
+                h.endpoint,
+                technique=h.technique,
+                payload={"sqli_time": h.delay_payload, "param": h.param},
+                url=attack_url,
+                headers=_bearer(token),
+            )
+        )
+        if result.skipped or result.status is None:
+            return None
+        # the bodies match; only the timing probe can tell the delayed response apart
+        session.record(result, AttemptOutcome.CANDIDATE)
+        return self._probe_candidate(session, h, attack_url, "timing_diff")
+
+    def _probe_candidate(
+        self,
+        session: Session,
+        h: SsrfHypothesis | BlindSqliTimingHypothesis,
+        attack_url: str,
+        evidence_type: str,
+    ) -> PocCandidate:
+        """A login + single GET whose proof is ``evidence_observed`` on the attack step."""
+        steps = [
+            _login_step(h.login),
+            _step(
+                ATTACK_STEP,
+                [LOGIN_STEP],
+                "GET",
+                attack_url,
+                _bearer_tpl(),
+                expected_status=200,
+            ),
+        ]
+        data = _candidate_dict(
+            asset_id=h.asset_id,
+            run_id=session.exercise_run_id,
+            vulnerability=h.vulnerability,
+            login=h.login,
+            steps=steps,
+            success=[_assert(ATTACK_STEP, "evidence_observed", "eq", True)],
+            failure=[_assert(ATTACK_STEP, "status", "eq", h.forbidden_status)],
+            evidence_type=evidence_type,
             evidence_detail=h.evidence_detail,
             control_url=h.control_url,
         )

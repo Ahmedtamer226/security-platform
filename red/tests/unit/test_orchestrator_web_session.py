@@ -1,5 +1,11 @@
 """M02-02 web/session engine - offline slice. Reflected XSS through the gate (stub probe
-for the M04-02 browser), plus error-based-SQLi / CORS / clickjacking detection. Offline."""
+for the M04-02 browser), plus error-based-SQLi / CORS / clickjacking detection. Also the
+probe-backed candidates: blind SSRF verified by the real OobCallbackProbe (the token in the
+step URL ties a listener hit back to the step), and time-based blind SQLi, whose real
+timing math lives in test_timing_probe -- offline replay cannot produce a genuine outlier
+(the FakeClock advances uniformly), so a response_diff stub stands in for the probe here,
+as the browser stub does for XSS. A mixed run routes each candidate to the right probe via
+run_engine's ``probes`` mapping. Offline."""
 
 from __future__ import annotations
 
@@ -9,15 +15,17 @@ import httpx
 import pytest
 
 from red_team.models.asm import AttackSurfaceMap, Endpoint
-from red_team.models.poc import PocCandidate, PocReplay, ReplayResult, Verifier
+from red_team.models.poc import EvidenceType, PocCandidate, PocReplay, ReplayResult, Verifier
 from red_team.orchestrator.business_logic import LoginSpec, VulnInfo
 from red_team.orchestrator.engine import Session, run_engine
 from red_team.orchestrator.governor import GovernorLimits, LoopGovernor
 from red_team.orchestrator.memory import AttemptOutcome, MemoryStore
 from red_team.orchestrator.web_session import (
+    BlindSqliTimingHypothesis,
     HeaderExposureHypothesis,
     ReflectedXssHypothesis,
     SqliErrorHypothesis,
+    SsrfHypothesis,
     WebSessionEngine,
     WebWeakness,
     analyze_clickjacking,
@@ -25,6 +33,8 @@ from red_team.orchestrator.web_session import (
     detect_error_based_sqli,
 )
 from red_team.reporting.secrets import SecretStore
+from red_team.verification.oob_probe import InMemoryOobListener, OobCallbackProbe
+from red_team.verification.probes import Observation, ResponseView
 from tests.conftest import FIXTURE_DIR, FIXTURE_EXERCISE_RUN_ID, load_json
 from tests.unit.test_replay_engine import StubProbe
 
@@ -77,6 +87,10 @@ class WebLab:
             return self._search(q)
         if path == "/profile":
             return self._profile()
+        if path == "/fetch":  # SSRF sink: accepts the URL, body says nothing about the fetch
+            return httpx.Response(200, json={"status": "queued"})
+        if path == "/report":  # time-based SQLi sink: identical body whether or not it slept
+            return httpx.Response(200, json={"rows": 0})
         return httpx.Response(404, text="missing")
 
     def _search(self, q: str) -> httpx.Response:
@@ -114,6 +128,8 @@ def memory() -> MemoryStore:
     store.add_surface(AttackSurfaceMap.model_validate(load_json(FIXTURE_DIR / "asm_sample.json")))
     for eid, path, method in [
         ("ep-800", "/profile", "GET"),
+        ("ep-801", "/fetch", "GET"),
+        ("ep-802", "/report", "GET"),
     ]:
         store.add_endpoint(
             Endpoint.model_validate(
@@ -168,6 +184,76 @@ def sqli_hypothesis(memory: MemoryStore) -> SqliErrorHypothesis:
 
 def header_hypothesis(memory: MemoryStore) -> HeaderExposureHypothesis:
     return HeaderExposureHypothesis(endpoint=ep(memory, "ep-800"), url=f"{HOST}/profile")
+
+
+ASSET = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"
+OOB_LABEL = "ab12cd34ef56"  # [a-z0-9]{8,64}; correlates one exercise's callbacks
+OOB_URL = f"http://{OOB_LABEL}.oob-listener.lab:8080/"
+
+SSRF_VULN = VulnInfo(
+    category="web",
+    name="Blind SSRF via URL parameter",
+    cwe="CWE-918",
+    mitre_attack_id="T1190",
+    cvss_vector="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:L",
+    cvss_score=8.5,
+)
+TIMING_VULN = VulnInfo(
+    category="web",
+    name="Time-based blind SQL injection",
+    cwe="CWE-89",
+    mitre_attack_id="T1190",
+    cvss_vector="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+    cvss_score=6.5,
+)
+
+
+def ssrf_hypothesis(memory: MemoryStore) -> SsrfHypothesis:
+    return SsrfHypothesis(
+        asset_id=ASSET,
+        login=login_spec(memory),
+        endpoint=ep(memory, "ep-801"),
+        base_url=f"{HOST}/fetch",
+        param="url",
+        oob_url=OOB_URL,
+        control_url=f"{HOST}/rest/products",
+        vulnerability=SSRF_VULN,
+    )
+
+
+def timing_hypothesis(memory: MemoryStore) -> BlindSqliTimingHypothesis:
+    return BlindSqliTimingHypothesis(
+        asset_id=ASSET,
+        login=login_spec(memory),
+        endpoint=ep(memory, "ep-802"),
+        base_url=f"{HOST}/report",
+        param="id",
+        delay_payload="1 AND SLEEP(5)",
+        control_url=f"{HOST}/rest/products",
+        vulnerability=TIMING_VULN,
+    )
+
+
+class StubTimingProbe:
+    """Stands in for ResponseDiffProbe at the gate: offline replay cannot produce a real
+    timing outlier (the real statistics are tested in test_timing_probe)."""
+
+    verifier: Verifier | None = Verifier.RESPONSE_DIFF
+
+    def __init__(self, *, observed: bool) -> None:
+        self._observed = observed
+
+    def observe(self, evidence_type, response: ResponseView) -> Observation:
+        return Observation.OBSERVED if self._observed else Observation.NOT_OBSERVED
+
+
+def run_probes(engine, memory, guard, correlation, lab, verify, probes, **limits):
+    return run_engine(
+        engine,
+        session_for(memory, guard, correlation, lab, **limits),
+        verify_transport=verify.transport,
+        probes=probes,
+    )
 
 
 def drive(engine, memory, guard, correlation, lab, verify, **limits):
@@ -397,3 +483,196 @@ def test_a_weakness_record_is_frozen() -> None:
     w = WebWeakness("sqli.error_based", HOST, "db error", "high", 200)
     with pytest.raises((AttributeError, TypeError)):
         w.severity = "low"  # type: ignore[misc]
+
+
+# ---- blind SSRF (real OOB probe) ----------------------------------------------------------
+
+
+def test_ssrf_verifies_when_the_server_calls_back(memory, guard, correlation) -> None:
+    listener = InMemoryOobListener()
+    listener.record(OOB_LABEL)  # the server fetched the OOB URL, so the listener saw the token
+    engine = WebSessionEngine([ssrf_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {EvidenceType.OOB_CALLBACK: OobCallbackProbe(listener)},
+    )
+    assert len(run.verified) == 1 and run.rejected == ()
+    finding = run.verified[0]
+    assert finding.vulnerability.cwe == "CWE-918"
+    assert finding.evidence.type.value == "oob_callback"
+    assert finding.replay.verifier is Verifier.OOB_LISTENER
+
+
+def test_ssrf_is_rejected_when_no_callback_arrives(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([ssrf_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {EvidenceType.OOB_CALLBACK: OobCallbackProbe(InMemoryOobListener())},  # empty listener
+    )
+    assert run.verified == () and len(run.rejected) == 1  # proposed, then the gate rejects it
+
+
+def test_the_ssrf_attack_url_carries_the_correlation_token(memory, guard, correlation) -> None:
+    lab = WebLab()
+    engine = WebSessionEngine([ssrf_hypothesis(memory)])
+    run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        lab,
+        WebLab(),
+        {EvidenceType.OOB_CALLBACK: OobCallbackProbe(InMemoryOobListener())},
+    )
+    fetch = next(r for r in lab.requests if r.url.path == "/fetch")
+    assert OOB_LABEL in str(fetch.url) and "oob-listener.lab" in str(fetch.url)
+    assert str(fetch.url.host) == "juice-shop.lab"  # the request itself never leaves scope
+
+
+# ---- time-based blind SQLi (timing probe stubbed; math in test_timing_probe) --------------
+
+
+def test_blind_sqli_verifies_when_the_timing_probe_sees_an_outlier(
+    memory, guard, correlation
+) -> None:
+    engine = WebSessionEngine([timing_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {EvidenceType.TIMING_DIFF: StubTimingProbe(observed=True)},
+    )
+    assert len(run.verified) == 1 and run.rejected == ()
+    finding = run.verified[0]
+    assert finding.vulnerability.cwe == "CWE-89"
+    assert finding.evidence.type.value == "timing_diff"
+    assert finding.replay.verifier is Verifier.RESPONSE_DIFF
+
+
+def test_blind_sqli_is_rejected_when_no_outlier(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([timing_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {EvidenceType.TIMING_DIFF: StubTimingProbe(observed=False)},
+    )
+    assert run.verified == () and len(run.rejected) == 1
+
+
+# ---- per-candidate routing across a mixed run ---------------------------------------------
+
+
+def test_one_run_verifies_xss_ssrf_and_timing_each_through_its_own_probe(
+    memory, guard, correlation
+) -> None:
+    listener = InMemoryOobListener()
+    listener.record(OOB_LABEL)
+    engine = WebSessionEngine(
+        [xss_hypothesis(memory), ssrf_hypothesis(memory), timing_hypothesis(memory)]
+    )
+    probes = {
+        EvidenceType.DOM_EXECUTION: StubProbe(),
+        EvidenceType.OOB_CALLBACK: OobCallbackProbe(listener),
+        EvidenceType.TIMING_DIFF: StubTimingProbe(observed=True),
+    }
+    run = run_probes(engine, memory, guard, correlation, WebLab(), WebLab(), probes)
+    assert len(run.verified) == 3 and run.rejected == ()
+    by_evidence = {f.evidence.type.value: f.replay.verifier for f in run.verified}
+    assert by_evidence == {
+        "dom_execution": Verifier.PLAYWRIGHT,
+        "oob_callback": Verifier.OOB_LISTENER,
+        "timing_diff": Verifier.RESPONSE_DIFF,
+    }
+
+
+def test_an_evidence_type_with_no_registered_probe_is_inconclusive(
+    memory, guard, correlation
+) -> None:
+    engine = WebSessionEngine([ssrf_hypothesis(memory)])
+    run = run_probes(  # OOB candidate, but only a timing probe is registered
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {EvidenceType.TIMING_DIFF: StubTimingProbe(observed=True)},
+    )
+    assert run.verified == ()
+    assert run.rejected[0].result is ReplayResult.INCONCLUSIVE
+
+
+def test_a_failed_login_yields_no_ssrf_or_timing_candidate(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([ssrf_hypothesis(memory), timing_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(login_ok=False),
+        WebLab(),
+        {
+            EvidenceType.OOB_CALLBACK: OobCallbackProbe(InMemoryOobListener()),
+            EvidenceType.TIMING_DIFF: StubTimingProbe(observed=True),
+        },
+    )
+    assert run.verified == () and run.rejected == ()  # no token, so nothing is proposed
+
+
+def test_ssrf_and_timing_probes_are_skipped_when_already_tried(memory, guard, correlation) -> None:
+    # both attack probes were tried in an earlier turn, so the governor de-duplicates them
+    memory.record_attempt(
+        ep(memory, "ep-801"),
+        {"ssrf": f"{HOST}/fetch", "param": "url"},
+        technique="ssrf.oob",
+        outcome=AttemptOutcome.FAILED,
+    )
+    memory.record_attempt(
+        ep(memory, "ep-802"),
+        {"sqli_time": "1 AND SLEEP(5)", "param": "id"},
+        technique="sqli.time_based",
+        outcome=AttemptOutcome.FAILED,
+    )
+    engine = WebSessionEngine([ssrf_hypothesis(memory), timing_hypothesis(memory)])
+    run = run_probes(
+        engine,
+        memory,
+        guard,
+        correlation,
+        WebLab(),
+        WebLab(),
+        {
+            EvidenceType.OOB_CALLBACK: OobCallbackProbe(InMemoryOobListener()),
+            EvidenceType.TIMING_DIFF: StubTimingProbe(observed=True),
+        },
+    )
+    assert run.verified == () and run.rejected == ()  # both attack sends skipped
+
+
+def test_run_engine_rejects_both_probe_and_probes(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([ssrf_hypothesis(memory)])
+    with pytest.raises(ValueError, match="either probe or probes"):
+        run_engine(
+            engine,
+            session_for(memory, guard, correlation, WebLab()),
+            verify_transport=WebLab().transport,
+            probe=StubProbe(),
+            probes={EvidenceType.OOB_CALLBACK: OobCallbackProbe(InMemoryOobListener())},
+        )
