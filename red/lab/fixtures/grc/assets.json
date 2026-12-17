@@ -1,0 +1,11 @@
+[
+  {
+    "asset_id": "a1b2c3d4-0000-4000-8000-000000000001",
+    "hostname": "localhost",
+    "ip_or_url": "http://localhost:8099",
+    "criticality_tier": 2,
+    "mtd_minutes": 240,
+    "rpo_minutes": 60,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  }
+]

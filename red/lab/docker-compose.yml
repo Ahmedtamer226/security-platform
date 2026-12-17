@@ -1,0 +1,48 @@
+# The Red-only lab: a deliberately vulnerable app and an OOB listener, isolated.
+#
+# Isolation (team plan scope rule 1; SRS M04-01):
+#   * Published ports bind to 127.0.0.1 only -- nothing is reachable off this host.
+#   * The services share a private bridge on 172.20.0.0/16, the subnet config/scope.yaml
+#     allowlists; the vulnerable app reaches the OOB listener by its in-network alias.
+#   * The vulnerable app's SSRF fetch is restricted to lab hosts (OOB_ALLOW), so even a
+#     successful SSRF cannot leave the lab.
+#
+# Bring it up:   docker compose -f red/lab/docker-compose.yml up --build -d
+# Recon it:      MODE=standalone FIXTURES_DIR=red/lab/fixtures EXERCISE_RUN_ID=<fixture>
+#                python -m red_team.recon --scope red/config/scope.yaml --output <dir>
+# Tear it down:  docker compose -f red/lab/docker-compose.yml down
+
+services:
+  vulnapp:
+    build: .
+    command: ["python", "vulnapp/app.py"]
+    environment:
+      PORT: "8099"
+      OOB_ALLOW: "oob-listener.lab,127.0.0.1"
+    networks:
+      labnet:
+        aliases:
+          - flask-lab.lab
+    ports:
+      - "127.0.0.1:8099:8099"
+    restart: "no"
+
+  oob:
+    build: .
+    command: ["python", "oob/listener.py"]
+    environment:
+      PORT: "8080"
+    networks:
+      labnet:
+        aliases:
+          - oob-listener.lab
+    ports:
+      - "127.0.0.1:18080:8080"
+    restart: "no"
+
+networks:
+  labnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
