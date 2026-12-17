@@ -24,6 +24,7 @@ from red_team.scope.transport import (
     ScopeGuardedTransport,
     build_async_scoped_client,
     build_scoped_client,
+    require_replay_transport,
 )
 
 __all__ = [
@@ -54,4 +55,5 @@ __all__ = [
     "build_scoped_client",
     "is_hard_denied",
     "load_scope_config",
+    "require_replay_transport",
 ]

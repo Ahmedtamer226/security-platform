@@ -101,6 +101,7 @@ from red_team.scope import (
     OutOfScopeError,
     ScopeGuard,
     build_scoped_client,
+    require_replay_transport,
 )
 from red_team.verification.assertions import (
     AssertionSpecError,
@@ -439,16 +440,20 @@ def replay(
     clock: Callable[[], float] = time.monotonic,
     deadline_s: float = DEFAULT_DEADLINE_S,
     max_response_bytes: int = MAX_RESPONSE_BYTES,
+    live: bool = False,
 ) -> ReplayOutcome:
     """Replay ``poc`` and return its outcome (see the module docstring).
 
-    ``transport`` must be an ``httpx.MockTransport`` (R1 is offline only); it becomes
-    the scoped client's inner transport. ``exercise_run_id`` defaults to the PoC's own
-    (Blue passes its active exercise). Pass the run's ``secrets`` store so the export
-    guard later knows every extracted value.
+    ``transport`` is the scoped client's inner transport: by default an
+    ``httpx.MockTransport`` (R1 is offline). ``live=True`` additionally allows a
+    :class:`~red_team.scope.PinnedHTTPTransport`, the scope-guarded lab transport -- the
+    separately approved lab-attack path. Either way every request URL is scope-checked
+    here first, and the scoped client vets every request and pins every connect, so a
+    live replay still cannot reach a target the guard did not allow. ``exercise_run_id``
+    defaults to the PoC's own (Blue passes its active exercise). Pass the run's ``secrets``
+    store so the export guard later knows every extracted value.
     """
-    if type(transport) is not httpx.MockTransport:
-        raise ValueError("R1 replay is offline only: transport must be an httpx.MockTransport")
+    require_replay_transport(transport, live=live)
     plan_replay(poc)
     probe = probe if probe is not None else NoEvidenceProbe()
     secrets = secrets if secrets is not None else SecretStore()

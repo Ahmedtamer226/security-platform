@@ -18,9 +18,13 @@ logic. Everything cross-cutting lives here, so an engine cannot skip a safeguard
   is recorded as rejected and never exported - this is M04-03 (the anti-hallucination
   gate) made structural.
 
-Offline only, like R1: both the discovery client and the verification transport are
-``httpx.MockTransport``. Wiring the real lab transport is the later, separately approved
-lab-attack step.
+Offline by default, like R1: both the discovery client and the verification transport are
+an ``httpx.MockTransport``. ``Session(..., live=True)`` and ``run_engine(..., live=True)``
+additionally accept the scope-guarded lab transport (:class:`PinnedHTTPTransport`) -- the
+separately approved lab-attack path, now enabled. The opt-in only authorises the transport
+type; the scope guard still vets every request and pins every connect, and the R1 gate is
+unchanged, so a live run can reach only allowlisted lab hosts and still promotes only what
+replays ``vulnerable``.
 """
 
 from __future__ import annotations
@@ -37,7 +41,12 @@ from red_team.orchestrator.context_inspector import Reflection, inspect_reflecti
 from red_team.orchestrator.governor import LoopGovernor, SkipAttemptError, StopRunError
 from red_team.orchestrator.memory import AttemptOutcome, MemoryStore
 from red_team.reporting.secrets import SecretStore
-from red_team.scope import CorrelationContext, ScopeGuard, build_scoped_client
+from red_team.scope import (
+    CorrelationContext,
+    ScopeGuard,
+    build_scoped_client,
+    require_replay_transport,
+)
 from red_team.verification import MAX_RESPONSE_BYTES, promote, replay
 from red_team.verification.probes import EvidenceProbe
 
@@ -125,9 +134,10 @@ class Session:
         secrets: SecretStore,
         transport: httpx.MockTransport,
         clock: Callable[[], float] | None = None,
+        live: bool = False,
     ) -> None:
-        if type(transport) is not httpx.MockTransport:
-            raise ValueError("offline only: transport must be an httpx.MockTransport")
+        # offline by default; live=True also allows the scope-guarded lab transport (no bypass)
+        require_replay_transport(transport, live=live)
         self.guard = guard
         self.correlation = correlation
         self.memory = memory
@@ -227,10 +237,14 @@ def run_engine(
     verify_transport: httpx.MockTransport,
     probe: EvidenceProbe | None = None,
     probes: Mapping[EvidenceType, EvidenceProbe] | None = None,
+    live: bool = False,
 ) -> EngineRun:
     """Drive ``engine`` and verify every candidate it proposes through the R1 gate.
 
-    ``verify_transport`` backs the deterministic replay (offline: an ``httpx.MockTransport``).
+    ``verify_transport`` backs the deterministic replay: an ``httpx.MockTransport`` by
+    default, or -- with ``live=True`` -- the scope-guarded lab transport (the separately
+    approved lab-attack path). The gate is unchanged either way: only a candidate that
+    replays ``vulnerable`` is promoted, so a live run cannot manufacture a finding.
     Returns only verified findings, plus the candidates the gate rejected.
 
     A probe answers ``evidence_observed`` only for the one evidence type its verifier names,
@@ -241,8 +255,7 @@ def run_engine(
     """
     if not isinstance(engine, Engine):
         raise TypeError("run_engine needs an Engine (name + discover)")
-    if type(verify_transport) is not httpx.MockTransport:
-        raise ValueError("offline only: verify_transport must be an httpx.MockTransport")
+    require_replay_transport(verify_transport, live=live)
     if probe is not None and probes is not None:
         raise ValueError("pass either probe or probes, not both")
     verified: list[PocReplay] = []
@@ -253,7 +266,7 @@ def run_engine(
         try:
             for candidate in candidates:
                 chosen = probes.get(candidate.evidence.type) if probes is not None else probe
-                finding = _gate(session, candidate, verify_transport, chosen, rejected)
+                finding = _gate(session, candidate, verify_transport, chosen, rejected, live=live)
                 if finding is not None:
                     verified.append(finding)
         except StopRunError as stop:
@@ -276,6 +289,8 @@ def _gate(
     verify_transport: httpx.MockTransport,
     probe: EvidenceProbe | None,
     rejected: list[RejectedCandidate],
+    *,
+    live: bool = False,
 ) -> PocReplay | None:
     if not isinstance(candidate, PocCandidate):
         raise TypeError("an engine may only propose a PocCandidate")
@@ -286,6 +301,7 @@ def _gate(
         probe=probe,
         secrets=session.secrets,
         exercise_run_id=session.exercise_run_id,
+        live=live,
     )
     if outcome.result is ReplayResult.VULNERABLE:
         return promote(candidate, outcome)

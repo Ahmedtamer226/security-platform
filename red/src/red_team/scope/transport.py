@@ -213,6 +213,31 @@ def _require_safe_inner(inner: object, allowed: tuple[type, ...]) -> None:
         raise ValueError(f"inner transport must be one of: {names}; got {type(inner).__name__}")
 
 
+def require_replay_transport(transport: object, *, live: bool) -> None:
+    """Gate the transport the R1 engines and replay may use.
+
+    Off by default (``live=False``), only an ``httpx.MockTransport`` is allowed: the
+    attack engines and verification are offline unless a caller explicitly opts in. With
+    ``live=True`` a :class:`PinnedHTTPTransport` is *also* allowed -- the scope-guarded lab
+    transport, which refuses any host the guard did not vet and pins the connect to the
+    vetted IPs. Nothing else is ever accepted, so there is no path to a raw socket. The
+    opt-in only authorises the transport *type*; the scope guard still vets every request
+    and every connect, so ``live=True`` cannot reach a target outside the allowlist.
+    """
+    allowed = (httpx.MockTransport, PinnedHTTPTransport) if live else (httpx.MockTransport,)
+    if type(transport) not in allowed:
+        got = type(transport).__name__
+        if live:
+            raise ValueError(
+                "live transport must be an httpx.MockTransport or a PinnedHTTPTransport "
+                f"(the scope-guarded lab transport); got {got}"
+            )
+        raise ValueError(
+            "offline only: transport must be an httpx.MockTransport; pass live=True to allow "
+            f"the scope-guarded lab transport (PinnedHTTPTransport); got {got}"
+        )
+
+
 class ScopeGuardedTransport(httpx.BaseTransport):
     """Scope check + API-02 correlation headers on every request and redirect hop.
 
