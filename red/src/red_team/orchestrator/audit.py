@@ -109,7 +109,8 @@ class AuditLog:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with self._path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(line) + "\n")
+                # default=str renders UUIDs, timestamps and the like; values stay non-secret
+                handle.write(json.dumps(line, default=str) + "\n")
         except OSError as exc:  # the audit log must never break the run
             log.warning("audit log write failed: %s", exc)
         if self._echo:
