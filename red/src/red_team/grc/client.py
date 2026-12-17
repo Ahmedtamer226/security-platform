@@ -54,8 +54,9 @@ log = logging.getLogger(__name__)
 
 API01_PATH = "/api/v1/assets/profile"
 API03_PATH = "/api/v1/findings"
+EX01_ACTIVE_PATH = "/api/v1/exercises/active"
 SERVICE_AUTH_HEADER = "X-Service-Token"
-#: STD s.4: 500 ms for API-01 reads.
+#: STD s.4: 500 ms for API-01 reads (EX-01 active-read shares the read deadline).
 API01_TIMEOUT_S = 0.5
 #: STD s.4: 5 s for an API-03 POST.
 API03_TIMEOUT_S = 5.0
@@ -78,6 +79,16 @@ class PostOutcome:
     finding_id: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class ActiveExercise:
+    """The one active exercise GRC reports (EX-01). Its id goes in every lab request/finding."""
+
+    exercise_run_id: str
+    name: str
+    status: str
+    started_at: str | None
+
+
 _TOKEN_RE = re.compile(r"[0-9a-f]{64}")
 _UUID4_RE = re.compile(UUID4_PATTERN)
 
@@ -98,6 +109,10 @@ class GrcRejectedError(GrcError):
 
 class GrcInvalidResponseError(GrcError):
     """The response breaks the API-01 contract; it is not retried."""
+
+
+class NoActiveExerciseError(GrcError):
+    """EX-01 answered 404: no exercise is active, so Red must not send lab traffic."""
 
 
 class GrcUnavailableError(GrcError):
@@ -249,6 +264,34 @@ class GrcClient:
             return assets
         raise GrcUnavailableError(tuple(failures))
 
+    # ---- EX-01 active-exercise read --------------------------------------------------
+
+    def fetch_active_exercise(self) -> ActiveExercise:
+        """EX-01: the one active exercise. Raises :class:`NoActiveExerciseError` on a 404.
+
+        A 404 is GRC's answer that nothing is active; per STD s.3 Red must then refuse to
+        send any lab traffic, so it is surfaced distinctly and never retried.
+        """
+        failures: list[str] = []
+        for attempt, delay in enumerate((0.0, *RETRY_DELAYS_S), start=1):
+            if delay:
+                self._sleep(delay)
+            try:
+                body = self._get_once(EX01_ACTIVE_PATH, {})
+            except _RetryableError as exc:
+                failures.append(exc.reason)
+                log.warning("grc_ex01 attempt=%d outcome=retryable reason=%s", attempt, exc.reason)
+                continue
+            except GrcRejectedError as exc:
+                if exc.status == 404:
+                    log.info("grc_ex01 attempt=%d outcome=none_active", attempt)
+                    raise NoActiveExerciseError("GRC reports no active exercise") from exc
+                raise
+            exercise = _validate_active_exercise(body)
+            log.info("grc_ex01 attempt=%d outcome=ok", attempt)
+            return exercise
+        raise GrcUnavailableError(tuple(failures))
+
     # ---- internals -------------------------------------------------------------------
 
     def _get_once(self, path: str, params: dict[str, str]) -> bytes:
@@ -369,3 +412,26 @@ def _finding_id_of(body: bytes) -> str | None:
     except (ValueError, TypeError, KeyError, UnicodeDecodeError):
         return None
     return value if isinstance(value, str) and _UUID4_RE.fullmatch(value) else None
+
+
+def _validate_active_exercise(body: bytes) -> ActiveExercise:
+    """Parse and check the EX-01 200 body: a UUID v4 id and an 'active' status."""
+    try:
+        data = json.loads(body)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise GrcInvalidResponseError("EX-01 response is not JSON") from exc
+    if not isinstance(data, dict):
+        raise GrcInvalidResponseError("EX-01 response is not an object")
+    run_id = data.get("exercise_run_id")
+    if not isinstance(run_id, str) or _UUID4_RE.fullmatch(run_id) is None:
+        raise GrcInvalidResponseError("EX-01 exercise_run_id is not a canonical UUID v4")
+    if data.get("status") != "active":
+        raise GrcInvalidResponseError("EX-01 exercise is not active")
+    name = data.get("name")
+    started_at = data.get("started_at")
+    return ActiveExercise(
+        exercise_run_id=run_id,
+        name=name if isinstance(name, str) else "",
+        status="active",
+        started_at=started_at if isinstance(started_at, str) else None,
+    )
