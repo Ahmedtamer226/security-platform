@@ -45,13 +45,21 @@ from red_team.orchestrator.business_logic import (
 )
 from red_team.orchestrator.llm import InsecureOutputHypothesis, LlmLeakHypothesis
 from red_team.orchestrator.web_session import (
+    BlindSqliTimingHypothesis,
     HeaderExposureHypothesis,
     ReflectedXssHypothesis,
     SqliErrorHypothesis,
+    SsrfHypothesis,
 )
 
 BusinessLogicHypothesis = ObjectAccessHypothesis | RuleBypassHypothesis
-WebSessionHypothesis = ReflectedXssHypothesis | SqliErrorHypothesis | HeaderExposureHypothesis
+WebSessionHypothesis = (
+    ReflectedXssHypothesis
+    | SqliErrorHypothesis
+    | HeaderExposureHypothesis
+    | SsrfHypothesis
+    | BlindSqliTimingHypothesis
+)
 ApiMobileHypothesis = ObjectAccessHypothesis | JwtValidationHypothesis | DebugEndpointHypothesis
 LlmHypothesis = LlmLeakHypothesis | InsecureOutputHypothesis
 
@@ -94,6 +102,22 @@ _XSS_VULN = _vuln(
     6.1,
     "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
 )
+_SSRF_VULN = _vuln(
+    "web",
+    "Blind SSRF via a URL parameter",
+    "CWE-918",
+    "T1190",
+    8.5,
+    "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:L",
+)
+_TIMING_VULN = _vuln(
+    "web",
+    "Time-based blind SQL injection",
+    "CWE-89",
+    "T1190",
+    6.5,
+    "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+)
 _BOLA_VULN = _vuln(
     "api_mobile",
     "BOLA: cross-account object read on the API",
@@ -133,6 +157,27 @@ class ProbeKit:
     marker: str = "zqxcanary7k"  # a unique alphanumeric reflection canary
     sql_breaking_value: str = "'"
     probe_origin: str = "https://attacker.example"
+    # blind SSRF: a correlation URL under the lab OOB host; the label ties a callback to a run
+    oob_host: str = "oob-listener.lab"
+    oob_label: str = "ab12cd34ef56"  # [a-z0-9]{8,64}
+    oob_port: int = 8080
+    #: query-parameter names that commonly denote a server-side fetch (SSRF sink)
+    url_sink_params: Sequence[str] = (
+        "url",
+        "uri",
+        "target",
+        "dest",
+        "callback",
+        "webhook",
+        "image",
+        "imageurl",
+        "src",
+        "feed",
+        "proxy",
+        "redirect",
+    )
+    # time-based blind SQLi
+    sql_delay_payload: str = "1 AND SLEEP(5)"
     # business logic
     owner_path: str = "$.data.UserId"
     own_id: str = "1"
@@ -279,12 +324,15 @@ def web_session_hypotheses(
     asm: AttackSurfaceMap, asset_id: str, kit: ProbeKit
 ) -> list[WebSessionHypothesis]:
     login = _login_spec(asm, kit)
+    control = _control_url(asm, kit)
+    oob_url = f"http://{kit.oob_label}.{kit.oob_host}:{kit.oob_port}/"
+    url_sinks = {name.lower() for name in kit.url_sink_params}
     out: list[WebSessionHypothesis] = []
     for endpoint in asm.endpoints:
         param = _query_param(endpoint)
         if endpoint.method.value != "GET" or param is None:
             continue
-        if login is not None:  # the XSS chain logs in, then injects the marker
+        if login is not None:  # the authed probes: XSS, time-based blind SQLi, blind SSRF
             out.append(
                 ReflectedXssHypothesis(
                     asset_id=asset_id,
@@ -293,10 +341,35 @@ def web_session_hypotheses(
                     base_url=endpoint.url,
                     param=param,
                     marker=kit.marker,
-                    control_url=_control_url(asm, kit),
+                    control_url=control,
                     vulnerability=_XSS_VULN,
                 )
             )
+            out.append(
+                BlindSqliTimingHypothesis(
+                    asset_id=asset_id,
+                    login=login,
+                    endpoint=endpoint,
+                    base_url=endpoint.url,
+                    param=param,
+                    delay_payload=kit.sql_delay_payload,
+                    control_url=control,
+                    vulnerability=_TIMING_VULN,
+                )
+            )
+            if param.lower() in url_sinks:  # only a URL-shaped parameter is an SSRF sink
+                out.append(
+                    SsrfHypothesis(
+                        asset_id=asset_id,
+                        login=login,
+                        endpoint=endpoint,
+                        base_url=endpoint.url,
+                        param=param,
+                        oob_url=oob_url,
+                        control_url=control,
+                        vulnerability=_SSRF_VULN,
+                    )
+                )
         out.append(
             SqliErrorHypothesis(
                 endpoint=endpoint,

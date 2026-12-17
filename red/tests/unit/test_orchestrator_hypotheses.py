@@ -35,9 +35,11 @@ from red_team.orchestrator.hypotheses import (
 from red_team.orchestrator.llm import InsecureOutputHypothesis, LlmLeakHypothesis
 from red_team.orchestrator.memory import MemoryStore
 from red_team.orchestrator.web_session import (
+    BlindSqliTimingHypothesis,
     HeaderExposureHypothesis,
     ReflectedXssHypothesis,
     SqliErrorHypothesis,
+    SsrfHypothesis,
 )
 from red_team.recon.targets import AssetProfile, parse_asset_profiles
 from red_team.reporting.secrets import SecretStore
@@ -175,6 +177,69 @@ def test_web_session_without_a_session_still_probes_sqli_and_headers(asset) -> N
     assert any(isinstance(h, HeaderExposureHypothesis) for h in out)
 
 
+def test_web_session_generates_timing_sqli_for_an_authed_query_param(asm, asset) -> None:
+    out = web_session_hypotheses(asm, str(asset.asset_id), ProbeKit())
+    timing = [h for h in out if isinstance(h, BlindSqliTimingHypothesis)]
+    assert len(timing) == 1
+    assert timing[0].param == "q" and timing[0].delay_payload == ProbeKit().sql_delay_payload
+    assert timing[0].vulnerability.cwe == "CWE-89"
+
+
+def test_web_session_generates_ssrf_only_for_a_url_shaped_param(asset) -> None:
+    lab = make_asm(
+        [
+            {
+                "id": "ep-001",
+                "url": "http://juice-shop.lab:3000/rest/user/login",
+                "method": "POST",
+                "source": "crawl",
+            },
+            {
+                "id": "ep-900",
+                "url": "http://juice-shop.lab:3000/fetch",
+                "method": "GET",
+                "source": "crawl",
+                "params": [{"name": "url", "location": "query", "type": "string"}],
+            },
+            {
+                "id": "ep-901",
+                "url": "http://juice-shop.lab:3000/search",
+                "method": "GET",
+                "source": "crawl",
+                "params": [{"name": "q", "location": "query", "type": "string"}],
+            },
+        ],
+        session={
+            "auth_type": "jwt",
+            "login_endpoint": "ep-001",
+            "token_location": "header:Authorization",
+        },
+    )
+    out = web_session_hypotheses(lab, str(asset), ProbeKit())
+    ssrf = [h for h in out if isinstance(h, SsrfHypothesis)]
+    assert len(ssrf) == 1  # only the /fetch?url sink, not /search?q
+    assert ssrf[0].param == "url" and ssrf[0].endpoint.id == "ep-900"
+    assert ".oob-listener.lab:8080/" in ssrf[0].oob_url and ssrf[0].vulnerability.cwe == "CWE-918"
+
+
+def test_web_session_without_a_login_skips_ssrf_and_timing(asset) -> None:
+    anon = make_asm(
+        [
+            {
+                "id": "ep-900",
+                "url": "http://juice-shop.lab:3000/fetch",
+                "method": "GET",
+                "source": "crawl",
+                "params": [{"name": "url", "location": "query", "type": "string"}],
+            }
+        ],
+        session=None,
+    )
+    out = web_session_hypotheses(anon, asset, ProbeKit())
+    assert not any(isinstance(h, SsrfHypothesis | BlindSqliTimingHypothesis) for h in out)
+    assert any(isinstance(h, SqliErrorHypothesis) for h in out)  # error-SQLi still runs anon
+
+
 def test_web_session_with_no_endpoints_emits_nothing(asset) -> None:
     empty = make_asm([], session=None)
     assert web_session_hypotheses(empty, asset, ProbeKit()) == []
@@ -286,7 +351,8 @@ def test_llm_ignores_a_chat_endpoint_with_no_body(asset) -> None:
 def test_plan_bundles_every_family_with_the_default_kit(asm, asset) -> None:
     plan = plan_hypotheses(asm, str(asset.asset_id))
     assert isinstance(plan, HypothesisPlan)
-    assert len(plan.business_logic) == 3 and len(plan.web_session) == 3
+    # web_session: XSS + time-based SQLi + error-SQLi on /search?q, plus one header check
+    assert len(plan.business_logic) == 3 and len(plan.web_session) == 4
     assert len(plan.llm) == 3 and len(plan.api_mobile) == 5  # 1 jwt + 4 debug
 
 
