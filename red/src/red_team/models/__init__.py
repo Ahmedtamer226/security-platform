@@ -5,6 +5,18 @@ Each model mirrors a JSON Schema in ``shared/contracts/schemas``. The tests in
 """
 
 from red_team.models.asm import AttackSurfaceMap, Cookie, Endpoint, Form, Param, SessionInfo
+from red_team.models.finding import (
+    ChainStep,
+    Finding,
+    SarifDriver,
+    SarifLevel,
+    SarifLog,
+    SarifMessage,
+    SarifResult,
+    SarifRun,
+    SarifTool,
+    StrideCategory,
+)
 from red_team.models.poc import (
     EVIDENCE_VERIFIER,
     Assertion,
@@ -24,12 +36,14 @@ __all__ = [
     "EVIDENCE_VERIFIER",
     "Assertion",
     "Assertions",
+    "ChainStep",
     "AttackSurfaceMap",
     "CandidateReplay",
     "ControlCheck",
     "Cookie",
     "Endpoint",
     "Evidence",
+    "Finding",
     "Form",
     "Param",
     "PocBase",
@@ -37,6 +51,14 @@ __all__ = [
     "PocReplay",
     "PocStep",
     "Replay",
+    "SarifDriver",
+    "SarifLevel",
+    "SarifLog",
+    "SarifMessage",
+    "SarifResult",
+    "SarifRun",
+    "SarifTool",
     "SessionInfo",
+    "StrideCategory",
     "Vulnerability",
 ]

@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://security-platform.lab/contracts/finding.schema.json",
+  "title": "Finding v1.0 (API-03 request body) - DRAFT",
+  "description": "DRAFT pending the three-member /shared/ approval (ADR-004); not yet an approved contract. Finding v1.0 (Shared Technical Standards v1.0, section 6.1): a verified Red finding posted to GRC (API-03), stored by GRC and read by Blue through API-03R. Every field is required; the only nullable value is chain_steps[].mitre_attack_id. Every object is closed (additionalProperties: false, STD section 2), including the 'sarif' log, whose structure is the STD section 6.1 example (ADR-004 D3). Rules JSON Schema cannot express, enforced by the Red model and by GRC (422): poc.finding_id/asset_id/exercise_run_id equal the top-level IDs; cwe, mitre_attack_id, cvss_vector, cvss_score equal poc.vulnerability; evidence equals poc.evidence; chain_steps order runs 1..n, poc_step_id values are unique, exist in poc.steps and follow the PoC step order; poc.replay.verified_at <= poc.created_at <= detected_at; cvss_score has one decimal place and equals the CVSS 3.1 base score of cvss_vector; sarif.runs[0].results[0].ruleId equals cwe. GRC derives severity from cvss_score; Red sends none. See docs/adr/ADR-004-finding-v1-contract.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "finding_id",
+    "exercise_run_id",
+    "asset_id",
+    "title",
+    "cwe",
+    "stride",
+    "mitre_attack_id",
+    "cvss_vector",
+    "cvss_score",
+    "verified",
+    "evidence",
+    "poc",
+    "chain_steps",
+    "detected_at",
+    "sarif"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "finding_id": {
+      "$ref": "poc_replay.schema.json#/$defs/uuid4"
+    },
+    "exercise_run_id": {
+      "$ref": "poc_replay.schema.json#/$defs/uuid4"
+    },
+    "asset_id": {
+      "$ref": "poc_replay.schema.json#/$defs/uuid4"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 200
+    },
+    "cwe": {
+      "type": "string",
+      "pattern": "^CWE-\\d{1,5}$"
+    },
+    "stride": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "spoofing",
+          "tampering",
+          "repudiation",
+          "information_disclosure",
+          "denial_of_service",
+          "elevation_of_privilege"
+        ]
+      }
+    },
+    "mitre_attack_id": {
+      "type": "string",
+      "pattern": "^T\\d{4}(\\.\\d{3})?$"
+    },
+    "cvss_vector": {
+      "type": "string",
+      "pattern": "^CVSS:3\\.1/AV:[NALP]/AC:[LH]/PR:[NLH]/UI:[NR]/S:[UC]/C:[NLH]/I:[NLH]/A:[NLH]$"
+    },
+    "cvss_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "CVSS 3.1 base score with exactly one decimal place, equal to the score computed from cvss_vector (ADR-003 A3, ADR-004 D4). Enforced by the Red model and GRC validation, not by multipleOf."
+    },
+    "verified": {
+      "const": true,
+      "description": "Anything other than true is rejected with 422 not_verified (SRS M01-04, M04-03)."
+    },
+    "evidence": {
+      "$ref": "poc_replay.schema.json#/$defs/evidence"
+    },
+    "poc": {
+      "description": "PoC v1.0 object, verified as vulnerable (ADR-004 D1).",
+      "allOf": [
+        {
+          "$ref": "poc_replay.schema.json"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "replay": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "verified"
+                },
+                "result": {
+                  "const": "vulnerable"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "chain_steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/chain_step"
+      }
+    },
+    "detected_at": {
+      "$ref": "poc_replay.schema.json#/$defs/utc_timestamp",
+      "description": "When Red created the Finding record from the verified PoC; not the POST time (DRAFT semantics, ADR-004 D2)."
+    },
+    "sarif": {
+      "$ref": "#/$defs/sarif"
+    }
+  },
+  "$defs": {
+    "chain_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order",
+        "poc_step_id",
+        "mitre_attack_id",
+        "description"
+      ],
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "poc_step_id": {
+          "$ref": "poc_replay.schema.json#/$defs/step_id"
+        },
+        "mitre_attack_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^T\\d{4}(\\.\\d{3})?$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      }
+    },
+    "sarif": {
+      "description": "SARIF 2.1.0 log with exactly the STD section 6.1 structure; every object closed (ADR-004 D3). The full log is also validated against the official OASIS SARIF 2.1.0 schema in CI (Q10, planned).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "runs"
+      ],
+      "properties": {
+        "version": {
+          "const": "2.1.0"
+        },
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tool",
+              "results"
+            ],
+            "properties": {
+              "tool": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "driver"
+                ],
+                "properties": {
+                  "driver": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "version"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "version": {
+                        "type": "string",
+                        "pattern": "^\\d+\\.\\d+\\.\\d+$"
+                      }
+                    }
+                  }
+                }
+              },
+              "results": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ruleId",
+                    "level",
+                    "message"
+                  ],
+                  "properties": {
+                    "ruleId": {
+                      "type": "string",
+                      "pattern": "^CWE-\\d{1,5}$"
+                    },
+                    "level": {
+                      "enum": [
+                        "none",
+                        "note",
+                        "warning",
+                        "error"
+                      ]
+                    },
+                    "message": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

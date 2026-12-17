@@ -24,7 +24,7 @@
     "assertions": { "$ref": "#/$defs/assertions" },
     "control_check": { "$ref": "#/$defs/control_check" },
     "replay": { "$ref": "#/$defs/replay" },
-    "created_at": { "$ref": "#/$defs/utc_timestamp" }
+    "created_at": { "$ref": "#/$defs/utc_timestamp", "description": "When Red assembled the final PoC object, after verification (DRAFT semantics, ADR-004 D2)." }
   },
   "$defs": {
     "uuid4": {
@@ -201,7 +201,7 @@
         "status": { "enum": ["verified", "unverified"] },
         "result": { "enum": ["vulnerable", "patched", "inconclusive"] },
         "control_check": { "$ref": "#/$defs/check_result" },
-        "verified_at": { "$ref": "#/$defs/utc_timestamp" },
+        "verified_at": { "$ref": "#/$defs/utc_timestamp", "description": "When the deterministic verifier finished and recorded its evidence (DRAFT semantics, ADR-004 D2)." },
         "verifier": { "enum": ["playwright", "response_diff", "oob_listener", "two_account", "state_check", "output_inspection"] }
       },
       "if": { "properties": { "result": { "enum": ["vulnerable", "patched"] } } },

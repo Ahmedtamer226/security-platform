@@ -1,0 +1,26 @@
+# Local development install of the Red service, from the verified lock.
+# Run from red/, in this order:
+#
+#     python -m pip install --require-hashes -r requirements.lock
+#     python -m pip install --no-deps --no-build-isolation -r requirements-local.txt
+#
+# 1. requirements.lock pins every third-party package (runtime, the dev extra and
+#    the setuptools/wheel build backend) to exact versions with SHA-256 hashes.
+# 2. The second command installs only the two local packages below, editable.
+#    --no-deps: nothing is resolved outside the lock (so the [dev] extra adds
+#    nothing here; the lock already holds it). --no-build-isolation: the locked
+#    setuptools/wheel build them, not whatever the index serves at install time.
+#
+# The shared contract models are a local path install (STD s.10, "Shared code").
+# They are not declared in pyproject.toml: a PEP 508 dependency cannot hold a
+# relative path, and a bare name would let an install fall back to PyPI, where
+# anyone could publish that name. pip resolves the paths below relative to the
+# current directory.
+#
+# This file is not the pip-compile input (STD s.10, "Locking"): pip-compile writes
+# editable inputs as absolute file:// paths, which would tie the lock to one
+# machine and rule out hashes. The lock is compiled from the two pyproject.toml
+# files these lines point to, with pip-tools 7.7.0; the exact command is in the
+# header of requirements.lock.
+-e ../shared/contracts/models
+-e .[dev]

@@ -9,7 +9,7 @@ description = "CNC 418 Red Team service: autonomous recon (M02), attack-chain or
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pydantic>=2.7,<3",
+    "pydantic>=2.11,<3",  # same floor as shared/contracts/models (tested with 2.14)
     "pyyaml>=6.0",
     "httpx>=0.27,<1",
 ]
@@ -20,6 +20,9 @@ dev = [
     "pytest-cov>=5.0",
     "jsonschema>=4.21",
     "ruff>=0.5",
+    # STD s.10: contract models are generated from /shared/contracts (ADR-004 D8).
+    # Exact pin, so regeneration in CI is reproducible.
+    "datamodel-code-generator==0.111.0",
 ]
 # M04-02 headless-browser DOM-execution verifier (Playwright). Optional and heavy
 # (ships a Chromium download), so it is kept out of the core runtime: offline work and
