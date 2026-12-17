@@ -27,9 +27,18 @@ from red_team.orchestrator.engine import Session, run_engine
 from red_team.orchestrator.governor import LoopGovernor
 from red_team.orchestrator.memory import MemoryStore
 from red_team.reporting.secrets import SecretStore
-from red_team.scope import PinnedHTTPTransport, require_replay_transport
+from red_team.scope import (
+    OutOfScopeError,
+    PinnedHTTPTransport,
+    PortRestrictedGuard,
+    ScopeReason,
+    StaticResolver,
+    build_scoped_client,
+    load_scope_config,
+    require_replay_transport,
+)
 from red_team.verification import replay
-from tests.conftest import FIXTURE_EXERCISE_RUN_ID
+from tests.conftest import FIXTURE_EXERCISE_RUN_ID, SCOPE_CONFIG_PATH
 from tests.unit.test_replay_engine import verified
 from tests.unit.test_scope_pinning import (
     LAB_IP,
@@ -135,3 +144,69 @@ def test_a_live_replay_does_not_follow_a_redirect_off_the_lab(guard) -> None:
     replay(verified("poc_chain_idor"), guard=guard, transport=pinned, live=True)
     assert backend.connected  # the lab was reached
     assert all(host == LAB_IP for host, _ in backend.connected)  # but nothing off the lab
+
+
+# ---- live mode pins the destination port to the lab, not the whole machine ---------------
+#
+# scope.yaml admits localhost / 127.0.0.1 with no port limit, so without this the live path
+# could reach any service on the operator's box. The live guard pins the port to the lab's.
+
+LAB_PORTS = (8099, 18080)  # vulnapp and the OOB listener (red/lab/docker-compose.yml)
+OTHER_LOCAL_PORT = 11435  # e.g. a local LLM server: on the box, but not the lab
+
+
+def _port_guard(allowed_ports: tuple[int, ...] = LAB_PORTS) -> PortRestrictedGuard:
+    return PortRestrictedGuard(
+        load_scope_config(SCOPE_CONFIG_PATH),
+        StaticResolver({"localhost": ["127.0.0.1"]}),
+        allowed_ports=allowed_ports,
+    )
+
+
+def test_live_port_guard_allows_the_lab_port_but_not_another_local_port() -> None:
+    guard = _port_guard()
+    assert guard.check(f"http://localhost:{LAB_PORTS[0]}/").allowed  # the lab is fine
+    denied = guard.check(f"http://localhost:{OTHER_LOCAL_PORT}/")  # same host, other port
+    assert not denied.allowed
+    assert denied.reason is ScopeReason.PORT_NOT_ALLOWED
+
+
+def test_a_live_request_to_another_local_port_is_refused_before_any_socket() -> None:
+    guard = _port_guard()
+    backend = RecordingBackend([http_response()])
+    inner = PinnedHTTPTransport(guard, network_backend=backend)
+    with build_scoped_client(guard, inner, correlation=ctx()) as client:
+        with pytest.raises(OutOfScopeError) as exc:
+            client.get(f"http://localhost:{OTHER_LOCAL_PORT}/")
+    assert exc.value.decision.reason is ScopeReason.PORT_NOT_ALLOWED
+    assert backend.connected == []  # no socket opened to the off-lab port
+
+
+def test_a_live_request_to_the_lab_port_still_connects() -> None:
+    guard = _port_guard()
+    backend = RecordingBackend([http_response(body=b"lab")])
+    inner = PinnedHTTPTransport(guard, network_backend=backend)
+    with build_scoped_client(guard, inner, correlation=ctx()) as client:
+        assert client.get(f"http://localhost:{LAB_PORTS[0]}/").text == "lab"
+    assert backend.connected == [("127.0.0.1", LAB_PORTS[0])]  # the vetted lab target only
+
+
+def test_live_port_guard_denies_a_url_with_no_explicit_port() -> None:
+    # http://localhost/ means port 80 (scheme default), which is not the lab's
+    denied = _port_guard().check("http://localhost/")
+    assert not denied.allowed
+    assert denied.reason is ScopeReason.PORT_NOT_ALLOWED
+
+
+def test_live_port_guard_needs_at_least_one_port() -> None:
+    with pytest.raises(ValueError, match="at least one allowed port"):
+        _port_guard(allowed_ports=())
+
+
+def test_live_port_guard_defers_to_the_base_allowlist_first() -> None:
+    guard = _port_guard()
+    assert guard.allowed_ports == frozenset(LAB_PORTS)
+    # an off-lab host is denied by the base guard; the port allowlist never overrides that
+    denied = guard.check(f"http://evil.example:{LAB_PORTS[0]}/")
+    assert not denied.allowed
+    assert denied.reason is ScopeReason.HOST_NOT_ALLOWLISTED

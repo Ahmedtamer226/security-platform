@@ -14,7 +14,7 @@ from red_team.scope.correlation import (
     CorrelationError,
 )
 from red_team.scope.errors import OutOfScopeError, ScopeConfigError, ScopeError
-from red_team.scope.guard import ScopeDecision, ScopeGuard, ScopeReason
+from red_team.scope.guard import PortRestrictedGuard, ScopeDecision, ScopeGuard, ScopeReason
 from red_team.scope.pinned_backend import AsyncPinnedNetworkBackend, PinnedNetworkBackend
 from red_team.scope.resolver import ResolutionError, Resolver, StaticResolver, SystemResolver
 from red_team.scope.transport import (
@@ -40,6 +40,7 @@ __all__ = [
     "OutOfScopeError",
     "PinnedHTTPTransport",
     "PinnedNetworkBackend",
+    "PortRestrictedGuard",
     "ResolutionError",
     "Resolver",
     "ScopeConfig",

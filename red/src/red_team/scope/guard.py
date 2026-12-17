@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from urllib.parse import urljoin, urlsplit
@@ -48,6 +49,8 @@ class ScopeReason(StrEnum):
     IP_NOT_IN_ALLOWED_NETWORK = "ip_not_in_allowed_network"
     #: Transport level: the Host header names another site than the checked URL.
     HOST_HEADER_MISMATCH = "host_header_mismatch"
+    #: Live lab mode only: the destination port is not in the live port allowlist.
+    PORT_NOT_ALLOWED = "port_not_allowed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +219,68 @@ class ScopeGuard:
                 )
 
         return ScopeDecision(url, True, ScopeReason.ALLOWED, "", host, ips)
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+
+def _effective_port(url: str) -> int | None:
+    """The port a URL targets: its explicit port, else the scheme default."""
+    parts = urlsplit(url.strip())
+    if parts.port is not None:
+        return parts.port
+    return _DEFAULT_PORTS.get(parts.scheme.lower())
+
+
+class PortRestrictedGuard(ScopeGuard):
+    """A ``ScopeGuard`` that also restricts the destination *port* (live lab mode).
+
+    The base allowlist admits ``localhost`` / ``127.0.0.1``, which on an operator's own
+    machine would otherwise let a live run reach any local service (an LLM server, the
+    Docker API, another app). The live lab path uses this guard to pin the destination to
+    the lab's own ports and nothing else. The port is checked at the same chokepoint as the
+    host -- :meth:`check`, which :meth:`ensure_in_scope`, :meth:`is_in_scope` and
+    :meth:`check_redirect` all delegate to -- so an off-port target is refused before a
+    socket opens. The port comes from the URL and cannot change after the check (unlike the
+    resolved IP, which is re-vetted at connect), so a URL-level check is sufficient.
+    """
+
+    def __init__(
+        self,
+        config: ScopeConfig,
+        resolver: Resolver | None = None,
+        *,
+        allowed_ports: Iterable[int],
+    ) -> None:
+        super().__init__(config, resolver)
+        self._allowed_ports = frozenset(allowed_ports)
+        if not self._allowed_ports:
+            raise ValueError("PortRestrictedGuard needs at least one allowed port")
+
+    @property
+    def allowed_ports(self) -> frozenset[int]:
+        return self._allowed_ports
+
+    def check(self, url: str) -> ScopeDecision:
+        decision = super().check(url)
+        if not decision.allowed:
+            return decision
+        port = _effective_port(url)
+        if port in self._allowed_ports:
+            return decision
+        logger.warning(
+            "scope_decision allowed=False reason=port_not_allowed host=%s port=%s",
+            decision.host,
+            port,
+        )
+        return ScopeDecision(
+            url,
+            False,
+            ScopeReason.PORT_NOT_ALLOWED,
+            f"port {port} is not in the live port allowlist",
+            decision.host,
+            decision.resolved_ips,
+        )
 
 
 def _parse_ip_literal(host: str) -> IPAddress | None:
