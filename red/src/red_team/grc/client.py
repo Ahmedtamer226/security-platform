@@ -1,4 +1,5 @@
-"""API-01 client: ``GET /api/v1/assets/profile`` from GRC (SRS M01-02, M02-01; STD s.1, s.4).
+"""GRC client: API-01 ``GET /api/v1/assets/profile`` and API-03 ``POST /api/v1/findings``
+(SRS M01-02, M02-01, M04-04; STD s.1, s.4).
 
 Rules from the Shared Technical Standards:
 
@@ -39,6 +40,7 @@ import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
@@ -51,13 +53,30 @@ from red_team.scope.config import normalize_ip
 log = logging.getLogger(__name__)
 
 API01_PATH = "/api/v1/assets/profile"
+API03_PATH = "/api/v1/findings"
 SERVICE_AUTH_HEADER = "X-Service-Token"
 #: STD s.4: 500 ms for API-01 reads.
 API01_TIMEOUT_S = 0.5
+#: STD s.4: 5 s for an API-03 POST.
+API03_TIMEOUT_S = 5.0
 #: STD s.1: retry twice, after 1 s and then 3 s.
 RETRY_DELAYS_S: tuple[float, ...] = (1.0, 3.0)
 #: Upper bound on a response body [REC]: 10-15 assets are far below it.
 MAX_RESPONSE_BYTES = 1_048_576
+
+
+@dataclass(frozen=True, slots=True)
+class PostOutcome:
+    """A terminal, non-retried API-03 result: ``accepted`` (201) or ``duplicate`` (409).
+
+    Both are idempotent successes - a 409 means GRC already holds this finding id and will
+    not double-apply risk (STD s.3, HTTP 409) - so neither is re-queued. ``finding_id`` is the
+    id GRC echoed, if the body carried one.
+    """
+
+    status: Literal["accepted", "duplicate"]
+    finding_id: str | None
+
 
 _TOKEN_RE = re.compile(r"[0-9a-f]{64}")
 _UUID4_RE = re.compile(UUID4_PATTERN)
@@ -241,7 +260,7 @@ class GrcClient:
                 status = response.status_code
                 if status >= 500:
                     raise _RetryableError(f"http_{status}")
-                body = self._read_body(response, start)
+                body = self._read_body(response, start, API01_TIMEOUT_S)
         except httpx.TimeoutException as exc:
             raise _RetryableError("timeout") from exc
         except httpx.TransportError as exc:
@@ -256,17 +275,70 @@ class GrcClient:
             raise GrcInvalidResponseError("response is not application/json")
         return body
 
-    def _read_body(self, response: httpx.Response, start: float) -> bytes:
+    # ---- API-03 ----------------------------------------------------------------------
+
+    def post_finding(self, data: bytes) -> PostOutcome:
+        """API-03: POST the export-guarded finding bytes to ``/api/v1/findings``.
+
+        ``data`` is sent on the wire unchanged (it was serialised once by the export guard).
+        Retries only a timeout, a connection error or a 5xx (after 1 s then 3 s); a 201 or
+        409 is a terminal success and a 4xx (422 ``schema_invalid`` / ``not_verified``, 401,
+        403, ...) is a terminal :class:`GrcRejectedError` - neither is retried. When every
+        attempt failed the caller gets :class:`GrcUnavailableError` and queues to disk.
+        """
+        if not isinstance(data, bytes):
+            raise TypeError("post_finding needs the export-guarded finding bytes")
+        failures: list[str] = []
+        for attempt, delay in enumerate((0.0, *RETRY_DELAYS_S), start=1):
+            if delay:
+                self._sleep(delay)
+            try:
+                outcome = self._post_once(API03_PATH, data)
+            except _RetryableError as exc:
+                failures.append(exc.reason)
+                log.warning("grc_api03 attempt=%d outcome=retryable reason=%s", attempt, exc.reason)
+                continue
+            log.info("grc_api03 attempt=%d outcome=%s", attempt, outcome.status)
+            return outcome
+        raise GrcUnavailableError(tuple(failures))
+
+    def _post_once(self, path: str, data: bytes) -> PostOutcome:
+        start = self._clock()
+        headers = {
+            SERVICE_AUTH_HEADER: self._settings.token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        try:
+            with self._client.stream(
+                "POST", path, content=data, headers=headers, timeout=httpx.Timeout(API03_TIMEOUT_S)
+            ) as response:
+                status = response.status_code
+                if status >= 500:
+                    raise _RetryableError(f"http_{status}")
+                body = self._read_body(response, start, API03_TIMEOUT_S)
+        except httpx.TimeoutException as exc:
+            raise _RetryableError("timeout") from exc
+        except httpx.TransportError as exc:
+            raise _RetryableError(f"transport_error:{type(exc).__name__}") from exc
+
+        if status in (201, 409):
+            return PostOutcome("accepted" if status == 201 else "duplicate", _finding_id_of(body))
+        if 400 <= status < 500:
+            raise GrcRejectedError(status, _error_code(body))
+        raise GrcInvalidResponseError(f"unexpected HTTP {status} (API-03 answers 201/409/422)")
+
+    def _read_body(self, response: httpx.Response, start: float, deadline_s: float) -> bytes:
         chunks: list[bytes] = []
         size = 0
         for chunk in response.iter_bytes():  # decoded: the cap bounds the expanded size
             size += len(chunk)
             if size > MAX_RESPONSE_BYTES:
                 raise GrcInvalidResponseError(f"response larger than {MAX_RESPONSE_BYTES} bytes")
-            if self._clock() - start > API01_TIMEOUT_S:
+            if self._clock() - start > deadline_s:
                 raise _RetryableError("deadline")
             chunks.append(chunk)
-        if self._clock() - start > API01_TIMEOUT_S:
+        if self._clock() - start > deadline_s:
             raise _RetryableError("deadline")
         return b"".join(chunks)
 
@@ -288,3 +360,12 @@ def _error_code(body: bytes) -> str | None:
     except (ValueError, TypeError, KeyError, UnicodeDecodeError):
         return None
     return code if isinstance(code, str) and len(code) <= 64 else None
+
+
+def _finding_id_of(body: bytes) -> str | None:
+    """The ``finding_id`` GRC echoed on a 201/409, if the body carried a valid one."""
+    try:
+        value = json.loads(body)["finding_id"]
+    except (ValueError, TypeError, KeyError, UnicodeDecodeError):
+        return None
+    return value if isinstance(value, str) and _UUID4_RE.fullmatch(value) else None
