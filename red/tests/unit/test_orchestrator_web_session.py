@@ -22,8 +22,10 @@ from red_team.orchestrator.governor import GovernorLimits, LoopGovernor
 from red_team.orchestrator.memory import AttemptOutcome, MemoryStore
 from red_team.orchestrator.web_session import (
     BlindSqliTimingHypothesis,
+    BooleanSqliHypothesis,
     HeaderExposureHypothesis,
     ReflectedXssHypothesis,
+    SessionFixationHypothesis,
     SqliErrorHypothesis,
     SsrfHypothesis,
     WebSessionEngine,
@@ -31,6 +33,8 @@ from red_team.orchestrator.web_session import (
     analyze_clickjacking,
     analyze_cors,
     detect_error_based_sqli,
+    is_boolean_blind_sqli,
+    session_not_rotated,
 )
 from red_team.reporting.secrets import SecretStore
 from red_team.verification.oob_probe import InMemoryOobListener, OobCallbackProbe
@@ -64,23 +68,35 @@ class WebLab:
         cors: str = "reflect",  # reflect | wildcard | safe
         frame_guard: bool = False,
         login_ok: bool = True,
+        boolean_blind: bool = True,  # True: /items evaluates the injected predicate
+        session_rotates: bool = False,  # True: login issues a fresh session id (fixation-safe)
     ) -> None:
         self.xss_sink = xss_sink
         self.sql_error = sql_error
         self.cors = cors
         self.frame_guard = frame_guard
         self.login_ok = login_ok
+        self.boolean_blind = boolean_blind
+        self.session_rotates = session_rotates
         self.requests: list[httpx.Request] = []
         self.transport = httpx.MockTransport(self._handle)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         path = request.url.path
-        q = parse_qs(urlparse(str(request.url)).query).get("q", [""])[0]
+        query = parse_qs(urlparse(str(request.url)).query)
+        q = query.get("q", [""])[0]
         if path == "/rest/user/login" and request.method == "POST":
             if not self.login_ok:
                 return httpx.Response(503, text="maintenance")
-            return httpx.Response(200, json={"authentication": {"token": TOKEN, "bid": 1}})
+            headers = {}
+            if self.session_rotates:  # a secure app rotates the session id on authentication
+                headers["Set-Cookie"] = "connect.sid=rotated-7f3a9c; HttpOnly; Path=/"
+            return httpx.Response(
+                200, json={"authentication": {"token": TOKEN, "bid": 1}}, headers=headers
+            )
+        if path == "/items":  # boolean-blind SQLi sink
+            return self._items(query.get("id", [""])[0])
         if path == "/rest/products":  # the XSS control request
             return httpx.Response(200, text="products: apple, banana")
         if path == "/search":
@@ -121,6 +137,15 @@ class WebLab:
             headers["X-Frame-Options"] = "DENY"
         return httpx.Response(200, json={"ok": True}, headers=headers)
 
+    def _items(self, item_id: str) -> httpx.Response:
+        found = httpx.Response(200, text="item: widget #1")
+        missing = httpx.Response(200, text="no item found")
+        if not self.boolean_blind:  # parameterised query: the whole value is a literal id
+            return found if item_id == "1" else missing
+        if "'1'='2" in item_id:  # the always-false predicate -> no row
+            return missing
+        return found  # the benign id and the always-true predicate both match the row
+
 
 @pytest.fixture
 def memory() -> MemoryStore:
@@ -130,6 +155,7 @@ def memory() -> MemoryStore:
         ("ep-800", "/profile", "GET"),
         ("ep-801", "/fetch", "GET"),
         ("ep-802", "/report", "GET"),
+        ("ep-803", "/items", "GET"),
     ]:
         store.add_endpoint(
             Endpoint.model_validate(
@@ -184,6 +210,22 @@ def sqli_hypothesis(memory: MemoryStore) -> SqliErrorHypothesis:
 
 def header_hypothesis(memory: MemoryStore) -> HeaderExposureHypothesis:
     return HeaderExposureHypothesis(endpoint=ep(memory, "ep-800"), url=f"{HOST}/profile")
+
+
+def boolean_sqli_hypothesis(memory: MemoryStore) -> BooleanSqliHypothesis:
+    return BooleanSqliHypothesis(
+        endpoint=ep(memory, "ep-803"),
+        base_url=f"{HOST}/items",
+        param="id",
+        true_value="1' AND '1'='1",
+        false_value="1' AND '1'='2",
+        benign_value="1",
+        login=login_spec(memory),
+    )
+
+
+def session_hypothesis(memory: MemoryStore) -> SessionFixationHypothesis:
+    return SessionFixationHypothesis(login=login_spec(memory))
 
 
 ASSET = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"
@@ -397,6 +439,105 @@ def test_safe_headers_leave_no_weakness(memory, guard, correlation) -> None:
     engine = WebSessionEngine([header_hypothesis(memory)])
     drive(engine, memory, guard, correlation, WebLab(cors="safe", frame_guard=True), WebLab())
     assert engine.weaknesses == []
+
+
+# ---- boolean-blind SQLi + session fixation (weaknesses, pending ADR-005) ------------------
+
+
+@pytest.mark.parametrize(
+    ("baseline", "true_body", "false_body", "expected"),
+    [
+        ("item: widget", "item: widget", "no item", True),  # true matches baseline, false differs
+        ("item: widget", "item: widget", "item: widget", False),  # no split -> not blind
+        ("no item", "no item", "no item", False),  # safe/parameterised: all identical
+        ("item: widget", "", "no item", False),  # empty true response is not a signal
+    ],
+)
+def test_is_boolean_blind_sqli(baseline, true_body, false_body, expected) -> None:
+    assert is_boolean_blind_sqli(baseline, true_body, false_body) is expected
+
+
+@pytest.mark.parametrize(
+    ("set_cookie", "expected"),
+    [
+        (None, True),  # no Set-Cookie at all -> the planted id survives
+        ("connect.sid=planted-x; HttpOnly", True),  # echoes the planted id -> not rotated
+        ("connect.sid=fresh-value; HttpOnly", False),  # a new session id -> rotated
+        ("other=1; Path=/", True),  # cookies set, but none the session id
+    ],
+)
+def test_session_not_rotated(set_cookie, expected) -> None:
+    assert session_not_rotated("planted-x", set_cookie, "connect.sid") is expected
+
+
+def test_boolean_blind_sqli_is_detected_as_a_weakness_not_a_finding(
+    memory, guard, correlation
+) -> None:
+    engine = WebSessionEngine([boolean_sqli_hypothesis(memory)])
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert run.verified == ()  # never exported: v1.0 has no content-diff evidence type
+    assert len(engine.weaknesses) == 1
+    w = engine.weaknesses[0]
+    assert w.technique == "sqli.boolean_blind" and w.severity == "high"
+    assert "pending ADR-005" in w.detail
+
+
+def test_a_parameterised_query_shows_no_boolean_blind_weakness(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([boolean_sqli_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(boolean_blind=False), WebLab())
+    assert engine.weaknesses == []
+
+
+def test_session_fixation_is_detected_as_a_weakness_not_a_finding(
+    memory, guard, correlation
+) -> None:
+    engine = WebSessionEngine([session_hypothesis(memory)])
+    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert run.verified == ()  # never exported: v1.0 has no session-handling evidence type
+    assert len(engine.weaknesses) == 1
+    w = engine.weaknesses[0]
+    assert w.technique == "session.fixation" and w.severity == "high"
+    assert "pending ADR-005" in w.detail
+
+
+def test_a_rotated_session_shows_no_fixation_weakness(memory, guard, correlation) -> None:
+    engine = WebSessionEngine([session_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(session_rotates=True), WebLab())
+    assert engine.weaknesses == []
+
+
+def test_boolean_blind_probe_skipped_when_already_tried(memory, guard, correlation) -> None:
+    memory.record_attempt(  # the benign baseline probe was sent in an earlier turn
+        ep(memory, "ep-803"),
+        {"sqli_bool": "1"},
+        technique="sqli.boolean_blind",
+        outcome=AttemptOutcome.FAILED,
+    )
+    engine = WebSessionEngine([boolean_sqli_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert engine.weaknesses == []
+
+
+def test_session_fixation_probe_skipped_when_already_tried(memory, guard, correlation) -> None:
+    memory.record_attempt(  # the planted-session login was attempted in an earlier turn
+        ep(memory, "ep-001"),
+        {"login": dict(CREDS), "planted_session": "lab-fixed-session-0001"},
+        technique="session.fixation",
+        outcome=AttemptOutcome.FAILED,
+    )
+    engine = WebSessionEngine([session_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, WebLab(), WebLab())
+    assert engine.weaknesses == []
+
+
+def test_the_planted_session_id_is_not_treated_as_a_secret_but_rides_the_cookie(
+    memory, guard, correlation
+) -> None:
+    lab = WebLab()
+    engine = WebSessionEngine([session_hypothesis(memory)])
+    drive(engine, memory, guard, correlation, lab, WebLab())
+    login = next(r for r in lab.requests if r.url.path == "/rest/user/login")
+    assert login.headers["Cookie"] == "connect.sid=lab-fixed-session-0001"
 
 
 # ---- combined + harness integration -------------------------------------------------------

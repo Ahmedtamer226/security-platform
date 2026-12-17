@@ -18,14 +18,20 @@ whose proof an offline-testable verifier can supply:
   statistical timing difference against a benign baseline;
 * **error-based SQLi, CORS and clickjacking** - detected on the harness via
   :func:`detect_error_based_sqli`, :func:`analyze_cors` and :func:`analyze_clickjacking`,
-  and reported as :class:`WebWeakness` records (not findings).
+  and reported as :class:`WebWeakness` records (not findings);
+* **boolean-based blind SQLi** - send an always-true and an always-false predicate against
+  the benign baseline; a content split (:func:`is_boolean_blind_sqli`) with no DB error and
+  no timing change confirms it, reported as a :class:`WebWeakness`;
+* **session fixation / hijacking** - authenticate while presenting an attacker-planted
+  session id; a login that does not rotate it (:func:`session_not_rotated`) hands over the
+  authenticated session, reported as a :class:`WebWeakness`.
 
-Why those three stay weaknesses: PoC v1.0 has no ``EvidenceType`` for a SQL-error leak or a
-header misconfiguration (its non-probe kinds are cross-account, state-change and
-prompt-leak), and its ``AssertionSubject`` set has no ``header`` subject, so a CORS or
-clickjacking fact cannot be written as a PoC assertion at all. Rather than mislabel them,
-the engine surfaces them for triage and leaves the representation to a shared-contract
-decision (ADR-005).
+Why those stay weaknesses: PoC v1.0 has no ``EvidenceType`` for a SQL-error leak, a header
+misconfiguration, a boolean content-diff or a session-handling flaw (its non-probe kinds are
+cross-account, state-change and prompt-leak), and its ``AssertionSubject`` set has no
+``header`` subject, so a CORS, clickjacking, boolean-diff or fixation fact cannot be written
+as a PoC assertion at all. Rather than mislabel them, the engine surfaces them for triage
+and leaves the representation to a shared-contract decision (ADR-005).
 
 The three probe-backed candidates assert ``evidence_observed`` on the attack step, so the
 proof source is always an :class:`~red_team.verification.probes.EvidenceProbe`, never the
@@ -176,12 +182,50 @@ class BlindSqliTimingHypothesis:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class BooleanSqliHypothesis:
+    """Boolean-based blind SQLi: a TRUE and a FALSE predicate give different responses.
+
+    No DB error and no timing change -- the tell is a content difference between a predicate
+    that is always true (behaves like the benign baseline) and one that is always false
+    (differs). PoC v1.0 has no content-diff evidence type, so a confirmed hit is reported as
+    a weakness pending the ADR-005 decision, never exported as a Finding.
+    """
+
+    endpoint: Endpoint
+    base_url: str
+    param: str
+    true_value: str  # a predicate that is always true, e.g. 1' AND '1'='1
+    false_value: str  # a predicate that is always false, e.g. 1' AND '1'='2
+    benign_value: str = "1"  # the un-injected baseline value
+    login: LoginSpec | None = None
+    technique: str = "sqli.boolean_blind"
+
+
+@dataclass(frozen=True, slots=True)
+class SessionFixationHypothesis:
+    """Session fixation / hijacking: the session id is not rotated when the user authenticates.
+
+    An attacker who plants a session id before login keeps a valid handle to the victim's
+    authenticated session afterwards. The tell: the login does not set a new session cookie,
+    so the planted value survives. PoC v1.0 has no session-handling evidence type, so a
+    confirmed hit is a weakness pending the ADR-005 decision, never exported.
+    """
+
+    login: LoginSpec
+    cookie_name: str = "connect.sid"  # the lab's session cookie
+    planted_value: str = "lab-fixed-session-0001"  # a synthetic attacker-chosen id
+    technique: str = "session.fixation"
+
+
 Hypothesis = (
     ReflectedXssHypothesis
     | SqliErrorHypothesis
     | HeaderExposureHypothesis
     | SsrfHypothesis
     | BlindSqliTimingHypothesis
+    | BooleanSqliHypothesis
+    | SessionFixationHypothesis
 )
 
 
@@ -211,6 +255,10 @@ class WebSessionEngine:
                     yield candidate
             elif isinstance(hypothesis, SqliErrorHypothesis):
                 self._error_sqli(session, hypothesis, tokens)
+            elif isinstance(hypothesis, BooleanSqliHypothesis):
+                self._boolean_sqli(session, hypothesis, tokens)
+            elif isinstance(hypothesis, SessionFixationHypothesis):
+                self._session_fixation(session, hypothesis, tokens)
             else:
                 self._header_exposure(session, hypothesis, tokens)
 
@@ -464,6 +512,92 @@ class WebSessionEngine:
         self.weaknesses.extend(found)
         session.record(result, AttemptOutcome.CANDIDATE if found else AttemptOutcome.FAILED)
 
+    # ---- boolean-based blind SQLi (weakness, pending ADR-005) ------------------------
+
+    def _boolean_sqli(
+        self, session: Session, h: BooleanSqliHypothesis, tokens: dict[str, str | None]
+    ) -> None:
+        token = self._token(session, h.login, tokens)
+        headers = _bearer(token) if token else {}
+
+        def probe(value: str) -> ProbeResult:
+            return session.send(
+                ProbeSpec(
+                    h.endpoint,
+                    technique=h.technique,
+                    payload={"sqli_bool": value},
+                    url=f"{h.base_url}?{h.param}={quote(value, safe='')}",
+                    headers=headers,
+                )
+            )
+
+        baseline, truth, falsehood = (
+            probe(h.benign_value),
+            probe(h.true_value),
+            probe(h.false_value),
+        )
+        if baseline.skipped or truth.skipped or falsehood.skipped:
+            session.record(baseline, AttemptOutcome.FAILED)
+            return
+        session.record(baseline, AttemptOutcome.FAILED)
+        if is_boolean_blind_sqli(baseline.body, truth.body, falsehood.body):
+            session.record(truth, AttemptOutcome.CANDIDATE)
+            session.record(falsehood, AttemptOutcome.FAILED)
+            self.weaknesses.append(
+                WebWeakness(
+                    h.technique,
+                    h.base_url,
+                    "boolean-based blind SQLi: the always-true predicate matched the benign "
+                    "baseline while the always-false one diverged "
+                    "(confirmed, pending ADR-005 content-diff evidence)",
+                    "high",
+                    truth.status,
+                )
+            )
+        else:
+            session.record(truth, AttemptOutcome.FAILED)
+            session.record(falsehood, AttemptOutcome.FAILED)
+
+    # ---- session fixation / hijacking (weakness, pending ADR-005) --------------------
+
+    def _session_fixation(
+        self, session: Session, h: SessionFixationHypothesis, tokens: dict[str, str | None]
+    ) -> None:
+        # authenticate while presenting an attacker-planted session id; a secure app rotates
+        # it on login, a vulnerable one keeps it, handing the attacker the authed session
+        result = session.send(
+            ProbeSpec(
+                h.login.endpoint,
+                technique=h.technique,
+                payload={"login": dict(h.login.credentials), "planted_session": h.planted_value},
+                json=dict(h.login.credentials),
+                headers={
+                    "Content-Type": "application/json",
+                    "Cookie": f"{h.cookie_name}={h.planted_value}",
+                },
+            )
+        )
+        if result.skipped:
+            return
+        authenticated = result.status == 200
+        if authenticated and session_not_rotated(
+            h.planted_value, result.headers.get("set-cookie"), h.cookie_name
+        ):
+            session.record(result, AttemptOutcome.CANDIDATE)
+            self.weaknesses.append(
+                WebWeakness(
+                    h.technique,
+                    h.login.endpoint.url,
+                    "session id not rotated on login: a planted session survived "
+                    "authentication (session fixation/hijacking; "
+                    "confirmed, pending ADR-005 session-handling evidence)",
+                    "high",
+                    result.status,
+                )
+            )
+        else:
+            session.record(result, AttemptOutcome.FAILED)
+
 
 # ---- detection analyzers (pure) -------------------------------------------------------
 
@@ -515,6 +649,33 @@ def analyze_clickjacking(
             status,
         )
     return None
+
+
+def is_boolean_blind_sqli(baseline: str, true_body: str, false_body: str) -> bool:
+    """True when an always-true predicate reproduces the baseline but an always-false one does not.
+
+    That split -- same response for the benign and the always-true value, a different one for
+    the always-false value -- is the boolean-based blind SQLi signature: the predicate is being
+    evaluated by the database, with no error message and no timing change to go on.
+    """
+    return bool(true_body) and true_body == baseline and false_body != baseline
+
+
+def session_not_rotated(planted_value: str, set_cookie: str | None, cookie_name: str) -> bool:
+    """True when a login did not issue a fresh session id, so a planted one survives.
+
+    No ``Set-Cookie`` for the session, or one that echoes the planted value, means the
+    authenticated session is still the attacker-chosen id (fixation). A ``Set-Cookie`` that
+    assigns any other value is a rotation, which defeats fixation.
+    """
+    if not set_cookie:
+        return True
+    prefix = f"{cookie_name}="
+    for morsel in set_cookie.split(","):
+        field_part = morsel.strip().split(";", 1)[0].strip()
+        if field_part.startswith(prefix):
+            return field_part[len(prefix) :] == planted_value
+    return True  # the login set cookies, but none of them a new session id
 
 
 # ---- builders -------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # ADR-005: PoC v1.1 evidence extensions for web and API detections
 
-**Status:** Proposed (2026-12-14, extended 2026-12-15) — awaiting Red + Blue + GRC approval · **Owner:** Ahmed Tamer (Red)
+**Status:** Proposed (2026-12-14, extended 2026-12-15 and 2026-12-17) — awaiting Red + Blue + GRC approval · **Owner:** Ahmed Tamer (Red)
 
 > This is a **proposal for a shared-contract change**, to be reviewed alongside
 > `shared/contracts-v1`. It does **not** change the live PoC v1.0 schema. Per STD §11,
@@ -20,9 +20,13 @@ fixation/hijacking, **CORS misconfiguration** and **clickjacking**. The offline 
 (commit `d9accf7`).
 
 The pieces that fit the contract cleanly already ship as verifiable findings: reflected XSS
-(`dom_execution` via the `playwright` probe, M04-02) and BOLA (`cross_account` via
-`two_account`, reusing the M02-03 object-access detection). The remaining **five** do not,
-and v1.0 gives no way to express them without mislabelling. Three distinct gaps:
+(`dom_execution` via the `playwright` probe, M04-02), **blind SSRF** (`oob_callback` via the
+`OobCallbackProbe`), **time-based blind SQLi** (`timing_diff` via the `ResponseDiffProbe`) and
+BOLA (`cross_account` via `two_account`, reusing the M02-03 object-access detection). The
+rest do not fit, and v1.0 gives no way to express them without mislabelling. As of
+2026-12-17 the M02-02 slice also implements **boolean-based blind SQLi** and **session
+fixation/hijacking** as flagged `WebWeakness` records, which raise two further gaps (4 and 5
+below). Five distinct gaps in all:
 
 1. **No matching `EvidenceType` for a deterministic response-body signature.** The non-probe
    evidence kinds are `cross_account`, `state_change` and `prompt_leak`. None describes a
@@ -39,14 +43,25 @@ and v1.0 gives no way to express them without mislabelling. Three distinct gaps:
    response. A forged token (`alg:none`, a tampered claim) is minted by the attacker, not
    extracted — so a weak-JWT attack cannot be written as a v1.0 PoC at all, independent of
    gap 1.
+4. **No `EvidenceType` for a cross-response content diff.** Boolean-based blind SQLi proves
+   itself by comparing **two** responses — an always-true predicate reproduces the benign
+   baseline, an always-false one diverges — with no DB error (gap 1 is single-response) and
+   no timing change (`timing_diff` is time, not content). No single-response evidence kind
+   and no assertion subject can express "step A's body equals the baseline's and step B's
+   does not".
+5. **No `EvidenceType` for a session-handling flaw.** Session fixation/hijacking proves
+   itself by **identity across steps**: a session id planted before login is still the
+   authenticated session afterwards (the login issued no fresh `Set-Cookie`). That is neither
+   a single response signature nor a header *value* test — it is a relation between a planted
+   request cookie and the post-login session identity, which no v1.0 subject can state.
 
-Rather than force these into `state_change` or smuggle header/credential facts into
+Rather than force these into `state_change` or smuggle header/credential/diff facts into
 `body_contains`, Red is raising the gaps for one contract decision.
 
 ## Decision requested
 
 Extend the shared PoC contract to **v1.1** (backward compatible: all v1.0 PoCs stay valid;
-new enum values are additive). Four changes.
+new enum values are additive). Six changes.
 
 ### 1. `error_based` evidence type + `response_signature` verifier (error-based SQLi)
 
@@ -111,15 +126,41 @@ is response-only: an unauthenticated request returns `status eq 200` plus a
 `"DEBUG = True"`), while a control confirms the surface is not meant to be public. CWE-215;
 MITRE T1592. Fully additive (no credential or header-subject change needed).
 
+### 5. `boolean_diff` evidence type + `response_diff` verifier (boolean-based blind SQLi)
+
+Add to `EvidenceType`: `boolean_diff`. Reuse the existing blind-SQLi `response_diff`
+`Verifier` (today it backs `timing_diff`) extended to compare **content**, or add a
+dedicated `content_diff` verifier; `EVIDENCE_VERIFIER`: `boolean_diff → response_diff`.
+The proof is a cross-step content relation over three recorded responses — benign baseline,
+always-true predicate, always-false predicate — so it needs either a probe that is handed
+all three (like `ResponseDiffProbe` for timing) or a new multi-step assertion form that can
+say "the true-predicate step's body matches the baseline step's and the false-predicate
+step's does not". Red's recommendation: a `ResponseDiffProbe`-style content comparator, so
+boolean- and time-based blind SQLi share the `response_diff` provenance and neither is a
+single-response assertion. CWE-89; MITRE T1190; `vulnerability.category = web`.
+
+### 6. `session_fixation` evidence type (session fixation / hijacking)
+
+Add to `EvidenceType`: `session_fixation`, with a `session_check` verifier (probe-style, it
+reads the session cookie it recorded). The proof is response-only but spans the login step:
+a session id supplied on the request (a synthetic, attacker-chosen value) is still the
+authenticated session after a `200` login — i.e. the login response issued no `Set-Cookie`
+that rotates it. This needs **gap 3's** relaxation too (a step must be allowed to *set* a
+non-extracted `Cookie`, the planted id), scoped — as in §3a — to `session_fixation` steps
+against an allowlisted host. Control: the same flow against a fixation-safe app rotates the
+id, so the planted value does **not** survive. CWE-384; MITRE T1563.
+
 ### Schema/representation impact (for the `/shared` PR)
 
 - `shared/contracts/schemas/poc_replay.schema.json`: add the new `EvidenceType` members
-  (`error_based`, `header_exposure`, `auth_bypass`, `info_disclosure`), the new `Verifier`
-  member(s) (`response_signature`, optional `header_check`/`auth_check`), the
-  `response_header` `AssertionSubject` + optional `header_name` (option 2a), the optional
-  per-step `forged_credentials` (option 3a), and the extended `EVIDENCE_VERIFIER` mapping.
-  All additive **except** 3a, which relaxes the sensitive-header placeholder rule for
-  `auth_bypass` steps only.
+  (`error_based`, `header_exposure`, `auth_bypass`, `info_disclosure`, `boolean_diff`,
+  `session_fixation`), the new `Verifier` member(s) (`response_signature`, optional
+  `header_check`/`auth_check`/`content_diff`/`session_check`; `response_diff` reused for
+  `boolean_diff`), the `response_header` `AssertionSubject` + optional `header_name` (option
+  2a), the optional per-step `forged_credentials` (option 3a, reused by §6's planted cookie),
+  and the extended `EVIDENCE_VERIFIER` mapping. All additive **except** 3a, which relaxes the
+  sensitive-header/cookie placeholder rule for `auth_bypass` and `session_fixation` steps
+  only.
 - `red/src/red_team/models/poc.py`: mirror the enum/field additions; extend the
   `json_path`-style cross-field validators so `header_name` is required for the
   `response_header` subject (and null otherwise), and `forged_credentials` is accepted only
@@ -130,31 +171,38 @@ MITRE T1592. Fully additive (no credential or header-subject change needed).
 
 ## Interim behaviour (in effect now, until approval)
 
-- **M02-02** records error-based SQLi, CORS and clickjacking as `WebWeakness`
+- **M02-02** records error-based SQLi, CORS, clickjacking, **boolean-based blind SQLi** and
+  **session fixation/hijacking** as `WebWeakness`
   (`red/src/red_team/orchestrator/web_session.py`).
 - **M02-05** records weak-JWT and exposed-debug as `ApiWeakness`
   (`red/src/red_team/orchestrator/api_mobile.py`).
 
-Neither is a `PocCandidate`; neither enters the R1 verify-then-promote gate; neither is
-exported. Both engines' `discover()` yield only gate-verified candidates (XSS; BOLA). This
-keeps the anti-hallucination guarantee (M04-03) intact while the taxonomy question is open.
+None is a `PocCandidate`; none enters the R1 verify-then-promote gate; none is exported.
+Each engine's `discover()` yields only gate-verified candidates (XSS, SSRF, time-based blind
+SQLi; BOLA). This keeps the anti-hallucination guarantee (M04-03) intact while the taxonomy
+question is open.
 
 ## Consequences
 
-- **If approved:** all five classes become verifiable, exportable findings; each engine maps
+- **If approved:** all these classes become verifiable, exportable findings; each engine maps
   its `WebWeakness`/`ApiWeakness` records to v1.1 `PocCandidate`s. No v1.0 PoC changes
-  meaning (except that 3a widens what an `auth_bypass` step may carry).
+  meaning (except that 3a widens what an `auth_bypass` or `session_fixation` step may carry).
 - **If declined / changed:** the detections remain flagged triage output, and Red documents
-  that M02-02's SQLi-error/CORS/clickjacking and M02-05's weak-JWT/debug coverage is
-  detection-only under PoC v1.0.
+  that M02-02's error-/boolean-SQLi, CORS, clickjacking and session-fixation coverage and
+  M02-05's weak-JWT/debug coverage is detection-only under PoC v1.0.
 
 ## Open questions for the team
 
 - Option **2a** (`response_header` subject) vs **2b** (header evidence type only)?
 - Option **3a** (relax the credential rule for `auth_bypass` steps, so weak-JWT is
   verifiable) vs **3b** (keep weak-JWT detection-only)? This is the one non-additive choice.
-- Is `error_based` the right granularity, or should error- and boolean-based SQLi share one
-  deterministic `response_signature` verifier with a `timing_diff` sibling for time-based?
+- Is `error_based` the right granularity? Red's current split (§1, §5): error-based SQLi is
+  a single-response signature (`response_signature`), boolean-based is a cross-response
+  content diff (`boolean_diff` → `response_diff`, sharing provenance with time-based). Agree,
+  or collapse them?
+- §6: is `session_fixation` its own evidence type with a `session_check` verifier, or should
+  session identity across steps reuse the `cross_account`/`state_change` machinery? And is
+  reusing §3a's relaxation for the planted cookie acceptable to Blue's replay side?
 - Should `response_signature` back all four response-only types (§1, §3, §4) or should
   `auth_bypass` / `header_exposure` get dedicated verifiers for clearer provenance?
 - GRC (Hamo): does the API-03 ingestion schema enum-validate `evidence.type` / `verifier`
