@@ -107,7 +107,7 @@ _SSRF_VULN = _vuln(
     "Blind SSRF via a URL parameter",
     "CWE-918",
     "T1190",
-    8.5,
+    9.1,  # the CVSS 3.1 base score of the vector below (scope-changed); a Finding is refused otherwise
     "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:L/A:L",
 )
 _TIMING_VULN = _vuln(

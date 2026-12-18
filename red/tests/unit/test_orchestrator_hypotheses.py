@@ -49,6 +49,20 @@ from tests.unit.test_orchestrator_business_logic import BizLab
 JUICE_ASSET_ID = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"
 
 
+def test_every_catalog_cvss_score_matches_its_vector() -> None:
+    """Each VulnInfo's score must equal its vector's CVSS 3.1 base, or the Finding model
+    refuses it at export (a latent bug until an SSRF PoC first reached build_finding)."""
+    from red_team.models.cvss31 import score_matches
+    from red_team.orchestrator import hypotheses as cat
+
+    vulns = [value for name, value in vars(cat).items() if name.endswith("_VULN")]
+    assert vulns, "no VulnInfo catalog entries found"
+    for vuln in vulns:
+        assert score_matches(vuln.cvss_vector, vuln.cvss_score), (
+            f"{vuln.name}: score {vuln.cvss_score} != base of {vuln.cvss_vector}"
+        )
+
+
 @pytest.fixture
 def asm() -> AttackSurfaceMap:
     return AttackSurfaceMap.model_validate(load_json(FIXTURE_DIR / "asm_sample.json"))
