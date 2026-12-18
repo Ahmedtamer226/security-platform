@@ -19,7 +19,7 @@ target or an in-process mock (no socket) — by design, not for lack of a counte
 | Area | What runs | Live or mocked |
 |---|---|---|
 | Recon (M02) | `python -m red_team.recon` crawls a target through the scope guard | **Live** against the Red-only Docker lab (`red/lab`) |
-| Attack engines (M02–M04) | hypotheses → R1 verify-then-promote gate → verified PoCs | **Offline by design** — `Session`/`run_engine` take only `httpx.MockTransport` (see §5) |
+| Attack engines (M02–M04) | hypotheses → R1 verify-then-promote gate → verified PoCs | **Offline by default; live against `red/lab` behind `--live`** — the opt-in is port-pinned to the lab and goes through the scope guard unchanged (see §5) |
 | Out-of-band verification | SSRF confirmed by a callback to the lab OOB listener | **Live** against `red/lab` (`/fetch` → `oob-listener.lab`, recorded at `/__hits`) |
 | Finding + SARIF (M04-04) | `build_finding` turns a verified PoC into a Finding v1.0 with an embedded SARIF log | Offline; schema is the shared contract (§3) |
 | GRC client (API-01/02/03, EX-01) | asset read, active-exercise read, finding POST, correlation headers | Offline against an in-process mock GRC; **live-ready** — point it at a running GRC (§2) |
@@ -109,7 +109,7 @@ embedded in each Finding (§3), which is the same contract.
 
 | # | Blocker | Owner / needs | Impact if unresolved |
 |---|---|---|---|
-| 1 | **Live engine transport** | a separately approved step (noted in `orchestrator/engine.py`) | the attack engines stay on `MockTransport`; the campaign replays/verifies offline. Recon and OOB are already live. Not a bug — a deliberate safety boundary. |
+| 1 | ~~**Live engine transport**~~ — **done (opt-in)** | approved for `red/lab` only | the engines now run live behind `--live` / `red_team.live_runner`, port-pinned to the lab through the scope guard; off by default (no flag → offline on `MockTransport`). The anti-hallucination gate is unchanged: only a replay observed `vulnerable` is promoted. |
 | 2 | **ADR-005** (evidence extensions) | team ADR sign-off | error-SQLi, CORS, clickjacking, boolean-SQLi, session fixation stay "confirmed, pending ADR-005" and are not exported as Findings |
 | 3 | **`shared/poc_replay/`** | show the contract, then approval to touch `shared/` | the replay core lives in `red/` as a prototype; Blue imports the `PocReplay` contract meanwhile |
 | 4 | **Playwright pin** in `requirements.lock` | regenerate the lock with `--extra=browser` | reproducible browser (DOM-execution) verification across machines |

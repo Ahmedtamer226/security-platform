@@ -18,7 +18,7 @@ SQLi, session fixation) are recorded for the report but never exported.
 Usage::
 
     python -m red_team --scope SCOPE_YAML --recon-dir RECON_OUT --output DIR
-                       [--asset-id UUID ...] [--no-llm] [--actor NAME]
+                       [--asset-id UUID ...] [--no-llm] [--live] [--actor NAME]
 
 Run mode and settings come from the environment, exactly as the services read
 them (STD s.8): ``MODE`` (``standalone`` | ``integrated``, required, no default),
@@ -33,12 +33,13 @@ Where findings go: integrated submits to the live GRC (API-03), queueing to
 ``DIR/queue`` when GRC is unavailable; standalone has no GRC, so every finding is
 written to that queue for a later flush.
 
-The engine's verification transport is injected by the caller. The engines are
-offline-only by design (``run_engine`` and :class:`~red_team.orchestrator.engine.Session`
-accept only an ``httpx.MockTransport``); wiring a live lab transport into them is
-a separately approved step (see ``orchestrator/engine.py``), so this command never
-does it on its own. Tests inject a synthetic lab; a real invocation must pass an
-explicit ``run_one`` through :func:`main` until that wiring is approved.
+Two ways to drive the engines. ``--live`` (separately approved) runs them against the
+Red-only Docker lab: a :class:`~red_team.scope.PortRestrictedGuard` pinned to the recon'd
+host and ports and a :class:`~red_team.scope.PinnedHTTPTransport` back the live
+``Session``/replay (see :mod:`red_team.live_runner`), so only what recon mapped on the lab
+is reachable and nothing else opens a socket. Without ``--live``, the engines stay offline
+(``run_engine`` and :class:`~red_team.orchestrator.engine.Session` default to an
+``httpx.MockTransport``); a test injects its own synthetic ``run_one`` through :func:`main`.
 
 Exit codes:
 
@@ -73,6 +74,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from secrets import token_hex
 from typing import TextIO
 
 from pydantic import ValidationError
@@ -86,6 +88,7 @@ from red_team.grc import (
     NoActiveExerciseError,
     submit_finding,
 )
+from red_team.live_runner import LiveOobListener, build_live_runner
 from red_team.models.asm import AttackSurfaceMap
 from red_team.orchestrator.audit import AuditLog
 from red_team.orchestrator.engine import EngineRun
@@ -100,9 +103,14 @@ from red_team.run_mode import (
     StandaloneSettings,
     load_run_settings,
 )
-from red_team.scope import OutOfScopeError, ScopeConfigError, load_scope_config
+from red_team.scope import OutOfScopeError, ScopeConfig, ScopeConfigError, load_scope_config
 
 PROG = "python -m red_team"
+
+#: The Red-only lab's OOB listener, on the loopback (see red/lab). ``--live`` is a lab-only
+#: path, so a blind-SSRF callback is confirmed against this listener. It is the operator's own
+#: listener, not an attack target, so the client talks to it directly (and fails closed).
+LAB_OOB_URL = "http://localhost:18080"
 
 #: recon's per-target map file and run summary (red_team.recon.orchestrator).
 ASM_FILE = "attack_surface_map.json"
@@ -203,6 +211,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-llm",
         action="store_true",
         help="skip the advisory planner and use the deterministic order directly (A-03)",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help=(
+            "drive the engines against the live Red-only lab through the scope guard and "
+            "pinned transport (separately approved); off by default. Only what recon mapped, "
+            "on the lab host and ports, is reachable; nothing else opens a socket."
+        ),
     )
     parser.add_argument(
         "--actor",
@@ -404,6 +421,37 @@ def _integrated_submit_factory(client: GrcClient, queue: FindingQueue) -> Callab
     return for_asset
 
 
+def _live_runner_factory(
+    targets: Sequence[CampaignTarget],
+    *,
+    scope: ScopeConfig,
+    secrets: SecretStore,
+    exercise_run_id: str,
+    kit: ProbeKit | None,
+) -> RunnerFactory:
+    """--live: build a per-asset live runner that drives the engines against the real lab.
+
+    Each asset's ``run_one`` is pinned to that asset's recon'd ports via
+    :func:`~red_team.live_runner.build_live_runner`, planning with the same ``kit`` the
+    campaign uses so the seeded endpoints match; the submit half is composed by ``main``.
+    """
+    asms = {t.asset_id: t.asm for t in targets}
+
+    def factory(asset_id: str) -> tuple[RunOne, Submit]:
+        run_one = build_live_runner(
+            asms[asset_id],
+            asset_id=asset_id,
+            scope=scope,
+            secrets=secrets,
+            exercise_run_id=exercise_run_id,
+            kit=kit,
+            oob_listener=LiveOobListener(LAB_OOB_URL),  # lab-only: confirm blind-SSRF callbacks
+        )
+        return run_one, lambda _data: None  # submit is replaced by main's submit_for
+
+    return factory
+
+
 def _standalone_submit_factory(queue: FindingQueue) -> Callable[[str], Submit]:
     """Standalone mode: no GRC, so every finding is written to the queue for a later flush."""
 
@@ -432,7 +480,9 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
 
     ``runner_factory``, ``active_exercise`` and ``grc_client`` are injection seams for tests
     (a synthetic lab and a mock GRC); see the module docstring on the engine's live-transport
-    boundary. A real invocation must supply ``runner_factory`` until that wiring is approved.
+    boundary. A real invocation drives the engines only with ``--live`` (the separately
+    approved lab path); without it, and with no injected ``runner_factory``, there is no runner
+    and the run is refused.
     """
     out = stdout or sys.stdout
     err = stderr or sys.stderr
@@ -470,18 +520,30 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
             submit_for = _standalone_submit_factory(queue)
         exercise_run_id = resolve_exercise_run_id(settings, active_exercise=reader)
 
-        # 4. the engine runner. Tests inject it; production wiring is separately approved.
+        targets = load_recon_targets(args.recon_dir, only=args.asset_id)  # 4. the targets
+
+        if args.live and kit is None:
+            # a unique per-run OOB token for blind-SSRF correlation: the lab listener keeps its
+            # hits, so a fixed token could let a later run read an earlier run's callback as its
+            # own (a false-positive). The same kit is used for planning and for the runner.
+            kit = ProbeKit(oob_label=token_hex(8))
+
+        # 5. the engine runner. --live drives the real lab (separately approved); a test may
+        # inject its own synthetic runner instead. Without either, there is nothing to run.
         if runner_factory is None:
-            raise RunModeError(
-                "no engine runner wired: driving the engines against a live lab is a "
-                "separately approved step (see orchestrator/engine.py). Pass run_one via main()."
+            if not args.live:
+                raise RunModeError(
+                    "no engine runner: pass --live to drive the real lab (separately "
+                    "approved), or inject run_one via main() for an offline test."
+                )
+            runner_factory = _live_runner_factory(
+                targets, scope=scope, secrets=secrets, exercise_run_id=exercise_run_id, kit=kit
             )
 
         def runner_for(asset_id: str) -> tuple[RunOne, Submit]:
             run_one, _ = runner_factory(asset_id)  # the factory owns verification
             return run_one, submit_for(asset_id)
 
-        targets = load_recon_targets(args.recon_dir, only=args.asset_id)  # 5. the targets
         results = run_campaigns(  # 6. the run
             targets,
             exercise_run_id=exercise_run_id,

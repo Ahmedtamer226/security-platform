@@ -8,20 +8,27 @@ It mirrors the synthetic ``WebLab`` the unit tests use, so a live crawl of it yi
 same attack surface the offline engines are exercised against:
 
 * ``GET  /``                 an HTML index linking the rest (so a crawler finds them);
-* ``GET  /search?q=``        reflects ``q`` into an attribute (reflected XSS), and
-                             returns a database error when ``q`` contains a quote
-                             (error-based SQLi signal);
+* ``GET  /search?q=``        reflects ``q`` into a double-quoted attribute (reflected XSS),
+                             but returns a database error when ``q`` contains a quote and
+                             not the XSS canary (error-based SQLi signal) -- the same
+                             discrimination ``WebLab`` uses, so the XSS probe's canary still
+                             reflects cleanly while the lone-quote SQLi probe still errors;
 * ``GET  /profile``          reflects the ``Origin`` header into
                              ``Access-Control-Allow-Origin`` (open CORS) and sets no
                              anti-framing header (clickjacking);
+* ``GET  /secure``           the safe control for the header checks: a restricted CORS
+                             origin and ``X-Frame-Options`` / CSP ``frame-ancestors`` set,
+                             so the same analyzers flag ``/profile`` and clear this one;
 * ``POST /rest/user/login``  returns a bearer token (any body: this is a stub);
-* ``GET  /rest/products``    a benign authenticated 200 (the XSS PoC's control step);
+* ``GET  /rest/products``    a benign authenticated 200 (a PoC's control step);
 * ``GET  /fetch?url=``       fetches ``url`` server-side (SSRF) so an out-of-band probe
                              to the lab's OOB listener is observable. Lab hosts only.
 
-No response carries a security header, by design. Configuration is via environment:
-``PORT`` (default 8099) and ``OOB_ALLOW`` (comma-separated host substrings the SSRF
-fetch may reach; default the lab OOB listener), so the SSRF cannot be pointed outward.
+No response but ``/secure`` carries a security header, by design. Configuration is via the
+environment: ``PORT`` (default 8099), ``XSS_MARK`` (the reflection canary that must pass the
+SQL-error guard; default matches the engine's default kit) and ``OOB_ALLOW`` (comma-separated
+host substrings the SSRF fetch may reach; default the lab OOB listener), so the SSRF cannot
+be pointed outward.
 """
 
 from __future__ import annotations
@@ -34,6 +41,10 @@ from urllib.parse import parse_qs, urlparse
 
 TOKEN = "lab-synthetic-jwt.header.payload.sig"  # noqa: S105 - fake, lab-only stub token
 MARK_SQL = "'"
+# the reflection canary the XSS probe rides in; the SQL-error guard lets it through so the
+# one endpoint can be both a reflected-XSS sink and an error-based-SQLi signal (as WebLab does)
+XSS_MARK = os.environ.get("XSS_MARK", "zqxcanary7k")
+_OOB_ALIAS = "oob-listener.lab"  # the lab-network DNS alias of the OOB listener container
 _DEFAULT_OOB = "oob-listener.lab,127.0.0.1"
 _OOB_RAW = os.environ.get("OOB_ALLOW", _DEFAULT_OOB)
 OOB_ALLOW = tuple(h.strip() for h in _OOB_RAW.split(",") if h.strip())
@@ -43,7 +54,9 @@ INDEX = """<!doctype html><html><head><title>Vuln Lab</title></head><body>
 <ul>
   <li><a href="/search?q=widget">search</a></li>
   <li><a href="/profile">profile</a></li>
+  <li><a href="/secure">secure</a></li>
   <li><a href="/rest/products">products</a></li>
+  <li><a href="/fetch?url=http://oob-listener.lab:8080/health">fetch</a></li>
 </ul>
 </body></html>"""
 
@@ -75,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
             self._search(query.get("q", [""])[0])
         elif route == "/profile":
             self._profile()
+        elif route == "/secure":
+            self._secure()
         elif route == "/rest/products":
             self._send(200, '{"products":[{"id":1,"name":"Widget"}]}', ctype="application/json")
         elif route == "/fetch":
@@ -98,7 +113,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, "not found")
 
     def _search(self, q):
-        if MARK_SQL in q:  # error-based SQLi: a quote breaks the "query"
+        # error-based SQLi: a lone quote breaks the "query" -- but only when this is the SQLi
+        # probe (no XSS canary), so the XSS probe's canary still reflects cleanly. Same split
+        # as the offline WebLab, so one endpoint serves both findings without colliding.
+        if MARK_SQL in q and XSS_MARK not in q:
             safe = html.escape(q)
             # a fake DB error string; the lab has no real database (so no real injection)
             error = (
@@ -123,14 +141,43 @@ class Handler(BaseHTTPRequestHandler):
             },
         )
 
+    def _secure(self):
+        """The safe control for the header checks: the same analyzers must clear this.
+
+        A restricted (non-reflected, non-wildcard) CORS origin without credentials, plus
+        anti-framing headers -- so ``analyze_cors`` / ``analyze_clickjacking`` flag ``/profile``
+        and leave this one alone (no false positive).
+        """
+        self._send(
+            200,
+            '{"user":"synthetic.user@lab","role":"user"}',
+            ctype="application/json",
+            headers={
+                "Access-Control-Allow-Origin": "https://trusted.lab",
+                "X-Frame-Options": "DENY",
+                "Content-Security-Policy": "frame-ancestors 'none'",
+            },
+        )
+
     def _fetch(self, url):
         """Server-side fetch (SSRF) restricted to the lab's own hosts, so it stays isolated."""
-        host = urlparse(url).hostname or ""
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
         if not any(allowed in host for allowed in OOB_ALLOW):
             self._send(400, "fetch: host not in the lab allowlist")
             return
+        # Red's blind-SSRF payload points at <token>.oob-listener.lab. The lab network
+        # resolves the listener alias but has no wildcard DNS for subdomains, so a
+        # subdomain-token callback is rewritten to carry the token in the path to the
+        # resolvable alias. The listener records the token either way (path or Host label),
+        # so the out-of-band mechanism -- the server dereferencing an attacker URL to an
+        # internal host, observed out of band -- is faithful; only the DNS shape differs.
+        fetch_url = url
+        if host != _OOB_ALIAS and host.endswith(_OOB_ALIAS):
+            label = host[: -len(_OOB_ALIAS)].rstrip(".")
+            fetch_url = f"http://{_OOB_ALIAS}:{parsed.port or 8080}/{label}"
         try:
-            with urllib.request.urlopen(url, timeout=3) as resp:  # noqa: S310 - lab-only, allowlisted
+            with urllib.request.urlopen(fetch_url, timeout=3) as resp:  # noqa: S310 - lab-only, allowlisted
                 body = resp.read(2048)
             self._send(200, f"fetched {len(body)} bytes")
         except OSError as exc:
