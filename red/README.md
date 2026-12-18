@@ -81,6 +81,28 @@ package versions is used to verify that (it is git-ignored locally):
 Tests never touch the network: `tests/conftest.py` disables real sockets and DNS for
 every test, and DNS answers come from `shared/fixtures/red/scope_dns_table.json`.
 
+## Running the live lab demo
+
+The offline suite above needs only `.[dev]`. The live lab attack (`lab/live_attack.py`)
+additionally verifies reflected XSS in a real headless browser, which is the optional,
+heavy `browser` extra plus a one-time Chromium download (the browser binary is not a pip
+package, so it is not captured by `requirements.lock`):
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[dev,browser]"
+.venv\Scripts\python -m playwright install chromium
+```
+
+Then bring the Red-only lab up and run the one command (details in `lab/README.md`):
+
+```powershell
+cd lab; docker compose up --build -d; cd ..
+.venv\Scripts\python lab\live_attack.py
+```
+
+The advisory LLM planner (A-03) is optional: with no reachable model it plans
+deterministically, so the demo does not need Ollama.
+
 ## Using the scope guard
 
 ```python
