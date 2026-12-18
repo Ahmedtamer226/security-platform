@@ -1,0 +1,68 @@
+# Blue services: the Blue API and the lab proxy (STD s.8).
+#
+# Standalone (CNC 411 graded alone, fixtures only):
+#   docker compose -f blue/docker-compose.blue.yml up --build blue
+# Integrated (with the team's root docker-compose.yml, when it exists):
+#   docker compose -f docker-compose.yml -f blue/docker-compose.blue.yml --profile integrated up --build
+# Networks and volumes use the agreed names, so they merge with the root file.
+name: secplat
+
+services:
+  blue:
+    build: {context: .., dockerfile: blue/Dockerfile}
+    environment:
+      MODE: ${MODE:-standalone}
+      TZ: UTC
+      GRC_BASE_URL: ${GRC_BASE_URL:-http://grc:8000}
+      BLUE_SERVICE_TOKEN: ${BLUE_SERVICE_TOKEN:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      EXERCISE_RUN_ID: ${EXERCISE_RUN_ID:-66f67171-8704-4437-9b92-de4f9b4715af}
+      BLUE_LOG_DIR: ${BLUE_LOG_DIR:-/app/blue/samples}   # integrated: /var/log/lab
+      BLUE_CONTAINMENT_FILE: /var/lib/blue/containment.json
+      BLUE_STATE_DIR: /app/blue/state
+      BLUE_AUTO_INGEST_SEC: ${BLUE_AUTO_INGEST_SEC:-0}
+      BLUE_LLM_USAGE_FILE: /var/lib/llm-usage/blue.jsonl
+    ports: ["127.0.0.1:8003:8000"]
+    volumes:
+      - lab-logs:/var/log/lab:ro
+      - lab-containment:/var/lib/blue
+      - llm-usage:/var/lib/llm-usage
+    networks:
+      core: {}
+      lab: {ipv4_address: 172.20.0.11}
+
+  # Synthetic Windows/AD, Linux, FortiGate and Suricata logs for the lab (A-01: synthetic).
+  # Writes the last hour of telemetry into the shared lab-logs volume, next to the proxy log.
+  blue-logsim:
+    build: {context: .., dockerfile: blue/Dockerfile}
+    profiles: ["integrated"]
+    command: ["python", "-m", "blue_team", "generate-samples", "--out", "/var/log/lab", "--start", "now", "--no-web"]
+    user: "0:0"
+    volumes: ["lab-logs:/var/log/lab"]
+    network_mode: none
+
+  lab-proxy:
+    build: {context: .., dockerfile: lab/proxy/Dockerfile}
+    profiles: ["integrated"]
+    volumes:
+      - lab-logs:/var/log/lab
+      - lab-containment:/var/lib/blue:ro
+    networks:
+      lab: {ipv4_address: 172.20.0.20}
+      lab-backend: {}
+
+networks:
+  core:
+    ipam: {config: [{subnet: 172.21.0.0/24}]}
+  lab:
+    internal: true
+    ipam: {config: [{subnet: 172.20.0.0/16}]}
+  lab-backend:
+    internal: true
+    ipam: {config: [{subnet: 172.22.0.0/24}]}
+
+volumes:
+  lab-logs: {}
+  lab-containment: {}
+  llm-usage: {}

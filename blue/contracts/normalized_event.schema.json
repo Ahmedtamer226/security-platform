@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://secplat.lab/contracts/blue/normalized_event.schema.json",
+  "title": "Blue normalized event (M05-04, ECS/OCSF-aligned)",
+  "description": "Owner: Youssef (Blue). Internal to Blue: every collector emits this shape.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "timestamp_utc",
+    "source_type",
+    "category",
+    "event_code",
+    "action",
+    "outcome",
+    "src_ip",
+    "dst_ip",
+    "dst_port",
+    "host_id",
+    "user",
+    "target_user",
+    "process",
+    "url_path",
+    "http_status",
+    "dns_query",
+    "service_name",
+    "ticket_encryption",
+    "src_mac",
+    "mitre_hint",
+    "raw_log",
+    "correlation"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{20}$"
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$",
+      "description": "ECS: @timestamp"
+    },
+    "source_type": {
+      "enum": [
+        "fortigate",
+        "suricata",
+        "lab_proxy",
+        "windows",
+        "linux_auth",
+        "linux_auditd",
+        "linux_syslog"
+      ]
+    },
+    "category": {
+      "enum": [
+        "authentication",
+        "network",
+        "web",
+        "process",
+        "persistence",
+        "dns",
+        "ids",
+        "other"
+      ],
+      "description": "ECS: event.category"
+    },
+    "event_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: event.code"
+    },
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: event.action"
+    },
+    "outcome": {
+      "enum": [
+        "success",
+        "failure",
+        "unknown",
+        null
+      ],
+      "description": "ECS: event.outcome"
+    },
+    "src_ip": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: source.ip"
+    },
+    "dst_ip": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: destination.ip"
+    },
+    "dst_port": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "ECS: destination.port"
+    },
+    "host_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: host.id"
+    },
+    "user": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: user.name"
+    },
+    "target_user": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: user.target.name"
+    },
+    "process": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: process.name"
+    },
+    "url_path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: url.original"
+    },
+    "http_status": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "ECS: http.response.status_code"
+    },
+    "dns_query": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: dns.question.name"
+    },
+    "service_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ticket_encryption": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "src_mac": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ECS: source.mac"
+    },
+    "mitre_hint": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "ECS: threat.technique.id"
+    },
+    "raw_log": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ECS: event.original"
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exercise_run_id",
+        "attack_stage",
+        "correlated"
+      ],
+      "description": "API-02 metadata. Scoring only; stripped before ML feature extraction (DEP-02).",
+      "properties": {
+        "exercise_run_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attack_stage": {
+          "enum": [
+            "recon",
+            "exploit",
+            "chain",
+            "verify",
+            null
+          ]
+        },
+        "correlated": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

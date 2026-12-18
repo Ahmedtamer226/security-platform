@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue Team - SOC XAI Triage Workbench</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --ink:#1c2430; --muted:#5d6878; --line:#dde3ea;
+          --red:#c0392b; --amber:#b9770e; --green:#1e8449; --blue:#1f5fbf; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:12px; align-items:center; padding:12px 20px; background:#14213d; color:#fff; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header input { padding:6px 8px; border-radius:4px; border:0; width:170px; }
+  button { cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:4px; padding:5px 10px; font:inherit; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button.danger { color:var(--red); }
+  main { padding:16px 20px; max-width:1200px; margin:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:14px 16px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .title { font-weight:600; font-size:15px; flex:1; }
+  .badge { font-size:12px; padding:2px 8px; border-radius:10px; border:1px solid currentColor; }
+  .s-pending_approval { color:var(--amber); } .s-executed { color:var(--green); }
+  .s-failed, .s-rolled_back { color:var(--red); } .s-not_required { color:var(--muted); }
+  .muted { color:var(--muted); font-size:13px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; margin-top:10px; }
+  .bar { display:flex; align-items:center; gap:8px; font-size:12px; margin:2px 0; }
+  .bar span.n { width:190px; text-align:right; color:var(--muted); }
+  .bar i { display:block; height:10px; border-radius:2px; }
+  pre { background:#f0f3f7; padding:8px; border-radius:4px; font-size:11.5px; white-space:pre-wrap; word-break:break-all; max-height:160px; overflow:auto; margin:6px 0 0; }
+  .kpi { font-variant-numeric: tabular-nums; }
+  h3 { font-size:13px; margin:8px 0 4px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blue Team (CNC 411) - SOC XAI Triage Workbench</h1>
+  <label>Analyst ID <input id="analyst" value="soc-analyst-01"></label>
+  <button id="ingest" class="primary">Ingest lab logs</button>
+  <button id="refresh">Refresh</button>
+</header>
+<main id="list"><p class="muted">Loading...</p></main>
+<script>
+// All text from logs is attacker-controlled: it is only ever inserted with textContent.
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const analyst = () => document.getElementById('analyst').value.trim();
+async function call(method, path, body) {
+  const r = await fetch(path, { method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) alert((data.detail && data.detail.error && data.detail.error.message) || ('HTTP ' + r.status));
+  return data;
+}
+function bars(features) {
+  const box = $('div');
+  const max = Math.max(0.01, ...features.map(f => Math.abs(f.shap)));
+  for (const f of features) {
+    const b = $('div', 'bar');
+    b.append($('span', 'n', `${f.feature} = ${f.value}`));
+    const i = $('i'); i.style.width = (Math.abs(f.shap) / max * 220) + 'px';
+    i.style.background = f.shap >= 0 ? 'var(--red)' : 'var(--green)';
+    b.append(i, $('span', '', (f.shap >= 0 ? '+' : '') + f.shap.toFixed(3)));
+    box.append(b);
+  }
+  return box;
+}
+function card(inc) {
+  const c = $('div', 'card');
+  const p = inc.alerts[0];
+  const head = $('div', 'row');
+  head.append($('div', 'title', `${p.name} - ${inc.asset.hostname || p.entity} (tier ${inc.asset.criticality_tier})`));
+  head.append($('span', 'badge s-' + inc.status, inc.status.replace('_', ' ')));
+  c.append(head);
+  c.append($('div', 'muted', `MITRE ${p.mitre_ids.join(', ')} | source ${p.entity} | confidence ${p.confidence} | ${p.detection_sources.join(' + ')}${p.low_confidence ? ' | LOW CONFIDENCE' : ''}`));
+  c.append($('div', '', `Planned action: ${inc.target || 'none'}  -  ${inc.gate ? inc.gate.reason : inc.plan_note}`));
+  const k = inc.kpis;
+  c.append($('div', 'muted kpi', `MTTD ${k.mttd_sec ?? '-'} s | MTTC ${k.mttc_sec ?? '-'} s | MTTR ${k.mttr_sec ?? '-'} s | revision ${inc.revision} | sent to GRC: ${inc.last_post ? (inc.last_post.status || inc.last_post.note) : '-'}`));
+  const g = $('div', 'grid');
+  const left = $('div');
+  left.append($('h3', '', 'Why (XAI)'), $('div', '', p.xai.summary));
+  if (p.xai.top_features.length) { left.append($('h3', '', `SHAP contributions (base ${p.xai.base_value})`), bars(p.xai.top_features)); }
+  const right = $('div');
+  right.append($('h3', '', `Analyst brief (${p.triage_engine || 'n/a'})`), $('div', '', p.triage_brief || '-'));
+  right.append($('h3', '', `Evidence (${p.evidence_count} log lines)`));
+  right.append($('pre', '', p.evidence.map(e => `[${e.source}] ${e.raw_log}`).join('\n')));
+  if (inc.poc_retests.length) {
+    right.append($('h3', '', 'Red PoC retest (M07-04)'));
+    right.append($('div', '', inc.poc_retests.map(r => `${r.finding_id.slice(0, 8)}: ${r.result} (control ${r.control_check})`).join(' | ')));
+  }
+  g.append(left, right); c.append(g);
+  const btns = $('div', 'row'); btns.style.marginTop = '10px';
+  const id = inc.incident_id, base = `/api/v1/blue/incidents/${id}`;
+  const add = (label, cls, fn) => { const b = $('button', cls, label); b.onclick = async () => { await fn(); load(); }; btns.append(b); };
+  if (inc.status === 'pending_approval') {
+    add('Approve containment', 'primary', () => call('POST', base + '/approve', { analyst_id: analyst() }));
+    add('Reject (false positive)', 'danger', () => call('POST', base + '/reject', { analyst_id: analyst(), reason: prompt('Reason?') || 'false positive' }));
+  }
+  if (inc.related_finding_ids.length) add('Retest Red PoCs', '', () => call('POST', base + '/retest'));
+  if (inc.status === 'executed') {
+    add('Roll back', 'danger', () => call('POST', base + '/rollback', { analyst_id: analyst() }));
+    add('Mark resolved', '', () => call('POST', base + '/resolve', { analyst_id: analyst(), note: 'verified clean' }));
+  }
+  c.append(btns);
+  return c;
+}
+async function load() {
+  const data = await fetch('/api/v1/blue/incidents').then(r => r.json());
+  const list = document.getElementById('list'); list.replaceChildren();
+  if (!data.length) { list.append($('p', 'muted', 'No incidents yet. Click "Ingest lab logs".')); return; }
+  const order = { pending_approval: 0, failed: 1, executed: 2, rolled_back: 3, not_required: 4 };
+  data.sort((a, b) => (order[a.status] - order[b.status]) || (b.alerts[0].priority - a.alerts[0].priority));
+  data.forEach(i => list.append(card(i)));
+}
+document.getElementById('refresh').onclick = load;
+document.getElementById('ingest').onclick = async () => { await call('POST', '/api/v1/blue/ingest'); load(); };
+load();
+</script>
+</body>
+</html>
