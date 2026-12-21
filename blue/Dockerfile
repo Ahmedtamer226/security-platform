@@ -7,6 +7,15 @@ RUN useradd --create-home --uid 10011 blue \
  && mkdir -p /var/lib/llm-usage /var/lib/blue && chown blue:blue /var/lib/llm-usage /var/lib/blue
 WORKDIR /app
 
+# Dev-machine-only trust anchor: the host's TLS-scanning antivirus (Avast Web Shield)
+# re-signs HTTPS traffic with its own root, which no base image trusts, so pip inside
+# the build would otherwise fail to verify PyPI. Append it to the system bundle (not a
+# replacement, and not --trusted-host / disabled verification: every real CA this file
+# already trusted still verifies) and point pip at that bundle.
+COPY blue/avast-root.pem /usr/local/share/avast-root.pem
+RUN cat /usr/local/share/avast-root.pem >> /etc/ssl/certs/ca-certificates.crt
+ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt
+
 COPY blue/requirements.txt /app/blue/requirements.txt
 RUN pip install --no-cache-dir -r /app/blue/requirements.txt
 

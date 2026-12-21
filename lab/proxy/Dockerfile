@@ -3,6 +3,11 @@
 # Image tag pinned at Gate 0 (STD s.12).
 FROM nginx:1.27.3-alpine
 
+# Dev-machine-only trust anchor: see blue/Dockerfile for why. Appended, not substituted,
+# so apk's normal CA checks for every other host are unaffected.
+COPY lab/proxy/avast-root.pem /usr/local/share/avast-root.pem
+RUN cat /usr/local/share/avast-root.pem >> /etc/ssl/certs/ca-certificates.crt
+
 RUN apk add --no-cache python3 \
  && mkdir -p /etc/nginx/blue /var/log/lab /var/lib/blue /opt/blue \
  && chown -R nginx:nginx /etc/nginx/blue /var/log/lab /var/cache/nginx /opt/blue

@@ -1,0 +1,54 @@
+# Red's lab targets + OOB listener, wired for INTEGRATED mode: reachable only through
+# Youssef's lab proxy (lab/proxy/nginx.conf expects upstreams named exactly
+# ``lab-flask:5000`` and ``lab-juiceshop:3000``), on the shared networks the root
+# docker-compose.yml defines. Nothing here is published to the host; the proxy is the
+# only entry point (STD s.8: "Lab targets are reachable only through the lab proxy").
+#
+# For a Red-only run with no proxy and no Blue, use red/lab/docker-compose.yml instead
+# (ports published straight to 127.0.0.1); don't run both compose files together, they
+# both claim the 172.20.0.0/16 lab subnet under different network names.
+#
+# Integrated:
+#   docker compose -f docker-compose.yml -f red/docker-compose.red.yml \
+#                   -f blue/docker-compose.blue.yml --profile integrated up --build
+#
+# Build contexts here are written relative to the repo root, not to this file's own
+# folder: when several -f files are combined, Compose resolves every relative path
+# against the directory of the first -f file (docker-compose.yml, the repo root), not
+# against each override file's own location. Run the command above from the repo root.
+#
+# lab-juiceshop is NOT defined here yet -- OWASP Juice Shop still needs its image
+# pulled and pinned (team plan Step 1, owner Ahmed); the proxy will fail to resolve
+# it until that service is added.
+name: secplat
+
+services:
+  lab-flask:
+    build:
+      context: red/lab
+      dockerfile: Dockerfile
+    profiles: ["integrated"]
+    command: ["python", "vulnapp/app.py"]
+    environment:
+      PORT: "5000"
+      OOB_ALLOW: "oob-listener.lab,127.0.0.1"
+    networks:
+      lab:
+        aliases:
+          - lab-flask
+    restart: "no"
+    # No ports: published -- the lab proxy is the only way in.
+
+  oob:
+    build:
+      context: red/lab
+      dockerfile: Dockerfile
+    profiles: ["integrated"]
+    command: ["python", "oob/listener.py"]
+    environment:
+      PORT: "8080"
+    networks:
+      lab:
+        aliases:
+          - oob-listener.lab
+    restart: "no"

@@ -29,6 +29,7 @@ import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -50,6 +51,10 @@ def create_app(service: BlueService | None = None) -> FastAPI:
     svc = service or BlueService(load_settings(), get_model())
     lock = threading.Lock()
     app = FastAPI(title="Blue Team (CNC 411)", version=__version__)
+    # Lets the unified operator shell (served from Red's own origin) call this API in the
+    # browser; 127.0.0.1-bound and no-auth already (or token-gated, see analyst_auth below),
+    # same trust model as Red's run-trigger API.
+    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
     token = os.environ.get("BLUE_ANALYST_TOKEN")
 
     def analyst_auth(x_analyst_token: str | None = Header(default=None)) -> None:

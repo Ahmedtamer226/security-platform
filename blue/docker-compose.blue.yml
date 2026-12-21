@@ -9,7 +9,7 @@ name: secplat
 
 services:
   blue:
-    build: {context: .., dockerfile: blue/Dockerfile}
+    build: {context: ., dockerfile: blue/Dockerfile}
     environment:
       MODE: ${MODE:-standalone}
       TZ: UTC
@@ -35,7 +35,7 @@ services:
   # Synthetic Windows/AD, Linux, FortiGate and Suricata logs for the lab (A-01: synthetic).
   # Writes the last hour of telemetry into the shared lab-logs volume, next to the proxy log.
   blue-logsim:
-    build: {context: .., dockerfile: blue/Dockerfile}
+    build: {context: ., dockerfile: blue/Dockerfile}
     profiles: ["integrated"]
     command: ["python", "-m", "blue_team", "generate-samples", "--out", "/var/log/lab", "--start", "now", "--no-web"]
     user: "0:0"
@@ -43,7 +43,7 @@ services:
     network_mode: none
 
   lab-proxy:
-    build: {context: .., dockerfile: lab/proxy/Dockerfile}
+    build: {context: ., dockerfile: lab/proxy/Dockerfile}
     profiles: ["integrated"]
     volumes:
       - lab-logs:/var/log/lab

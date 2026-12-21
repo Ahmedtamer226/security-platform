@@ -1,0 +1,45 @@
+# Root compose: the shared networks and volumes every service plugs into (STD s.8).
+#
+# This file defines the topology only -- no services of its own yet (GRC and the
+# Ollama service are not built; the Red and Blue service definitions live in their own
+# compose files and merge in by name). Bring the integrated stack up with:
+#
+#   docker compose -f docker-compose.yml -f red/docker-compose.red.yml \
+#                   -f blue/docker-compose.blue.yml --profile integrated up --build
+#
+# Each Red-only or Blue-only piece can still run standalone from its own compose file
+# (e.g. red/lab/docker-compose.yml), which does not use these shared networks.
+name: secplat
+
+networks:
+  # Core: grc, red, blue, ollama. Not internal, so it is the only network reachable
+  # from outside this compose project (still bound to 127.0.0.1 per service).
+  core:
+    ipam:
+      config:
+        - subnet: 172.21.0.0/24
+
+  # Lab: the proxy, the lab targets (lab-juiceshop, lab-flask) and the OOB listener.
+  # internal: true -- no route out of this project, so a successful SSRF or a
+  # contained host still cannot reach anything beyond the lab (SRS M04-01, A-02).
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+  # Lab-backend: the proxy's log/containment plumbing and Blue's log sources only.
+  # Never joined by a lab target, so a compromised target cannot reach it.
+  lab-backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.22.0.0/24
+
+volumes:
+  lab-logs: {}
+  lab-containment: {}
+  llm-usage: {}
+  ollama-models: {}
+  grc-data: {}
+  red-runs: {}

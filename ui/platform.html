@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security Platform &middot; Operator Console</title>
+<style>
+  :root {
+    --bg: #0a0c10; --surface: #12151b; --surface-2: #171b22; --surface-3: #1c212a;
+    --line: #262d38; --line-soft: #1a1f28;
+    --ink: #edf0f4; --ink-dim: #a6aebb; --ink-faint: #656d7a;
+    --ok: #2fb67c; --warn: #e0a83c; --bad: #e2564f; --info: #4c9eea; --slate: #7b8694;
+    --radius: 12px; --radius-sm: 8px;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 28px -14px rgba(0,0,0,.55);
+    --shell-accent: #8a93a6;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f3f4f7; --surface: #ffffff; --surface-2: #f6f7fa; --surface-3: #eef0f4;
+      --line: #dde1e8; --line-soft: #e7e9ee;
+      --ink: #181c24; --ink-dim: #565f6d; --ink-faint: #88919c;
+      --ok: #16845c; --warn: #92660a; --bad: #b3281f; --info: #1c66c4; --slate: #5c6676;
+      --shadow: 0 1px 2px rgba(20,24,34,.06), 0 14px 30px -18px rgba(20,24,34,.18);
+      color-scheme: light;
+    }
+  }
+  .panel-red   { --accent: #ef4444; --accent-glow: rgba(239,68,68,.16); }
+  @media (prefers-color-scheme: light) { .panel-red { --accent: #c81e1e; --accent-glow: rgba(200,30,30,.08); } }
+  .panel-blue  { --accent: #3b82f6; --accent-glow: rgba(59,130,246,.16); }
+  @media (prefers-color-scheme: light) { .panel-blue { --accent: #1d5fd1; --accent-glow: rgba(29,95,209,.08); } }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; font-variant-ligatures: none; }
+
+  /* ---------------------------------------------------------------- shell chrome */
+  .shellbar { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--line);
+    background: var(--surface); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  .shellbar .mark { width: 9px; height: 9px; border-radius: 50%; background: var(--shell-accent); }
+  .shellbar h1 { font-size: 15.5px; margin: 0; font-weight: 700; letter-spacing: .1px; }
+  .shellbar .spacer { flex: 1; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-faint); }
+  .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-faint); }
+  .status.up .dot { background: var(--ok); } .status.down .dot { background: var(--bad); }
+  .status.up { color: var(--ok); } .status.down { color: var(--bad); }
+
+  .tabs { display: flex; gap: 2px; padding: 0 22px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .tab { appearance: none; border: 0; background: transparent; color: var(--ink-faint); font: inherit; font-weight: 650;
+    font-size: 13px; padding: 12px 16px 11px; cursor: pointer; border-bottom: 2.5px solid transparent;
+    display: flex; align-items: center; gap: 8px; }
+  .tab:hover { color: var(--ink-dim); }
+  .tab.active { color: var(--ink); }
+  .tab[data-tab="red"].active { border-bottom-color: #ef4444; }
+  .tab[data-tab="blue"].active { border-bottom-color: #3b82f6; }
+  .tab .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .tab[data-tab="red"] .dot { background: #ef4444; } .tab[data-tab="blue"] .dot { background: #3b82f6; }
+
+  .panel { display: none; background:
+    radial-gradient(900px 420px at 85% -8%, var(--accent-glow), transparent 60%), var(--bg); min-height: calc(100vh - 93px); }
+  .panel.active { display: block; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 24px 22px 72px; }
+
+  /* ---------------------------------------------------------------- shared header */
+  .topbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .brand svg { display: block; filter: drop-shadow(0 0 10px var(--accent-glow)); }
+  .brand h2 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: .1px; }
+  .brand .sub { color: var(--ink-faint); font-size: 12px; font-weight: 500; letter-spacing: .2px; margin-top: 1px; }
+  .topbar .spacer { flex: 1; }
+  .chipbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-dim);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px 5px 10px; }
+  .chip b { color: var(--ink); font-weight: 650; }
+
+  /* ---------------------------------------------------------------- controls */
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 22px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 15px; box-shadow: var(--shadow); }
+  .controls .spacer { flex: 1; }
+  .switch-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-dim); }
+  .switch { position: relative; width: 34px; height: 19px; flex-shrink: 0; }
+  .switch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+  .switch .track { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: background .15s; }
+  .switch .knob { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track + .knob { transform: translateX(15px); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--info); outline-offset: 2px; }
+
+  button.run { appearance: none; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    font: inherit; font-size: 13px; font-weight: 650; border-radius: var(--radius-sm); padding: 9px 18px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: filter .15s, transform .05s; }
+  button.run:hover { filter: brightness(1.08); } button.run:active { transform: translateY(1px); }
+  button.run:disabled { opacity: .55; cursor: default; }
+  button.run:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  button.ghost { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font: inherit; font-size: 12.5px; font-weight: 600; border-radius: var(--radius-sm); padding: 8px 13px; cursor: pointer; }
+  button.ghost:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  button.ghost:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  button.danger { color: var(--bad); } button.danger:hover { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .run-status { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-faint); }
+  .run-status .spin { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .7s linear infinite; display: none; }
+  .run-status.busy .spin { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  details.importer { margin-top: 2px; }
+  details.importer summary { font-size: 11.5px; color: var(--ink-faint); cursor: pointer; list-style: none; user-select: none; }
+  details.importer summary::-webkit-details-marker { display: none; }
+  details.importer summary::before { content: "\25B8"; display: inline-block; margin-right: 5px; transition: transform .15s; }
+  details.importer[open] summary::before { transform: rotate(90deg); }
+  .dropzone { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-dim);
+    background: var(--surface-2); border: 1px dashed var(--line); border-radius: var(--radius-sm);
+    padding: 7px 11px; cursor: pointer; position: relative; margin-top: 8px; margin-right: 8px; }
+  .dropzone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  .err { color: var(--bad); font-size: 13px; margin: 4px 0 16px; padding: 10px 13px;
+    background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line));
+    border-radius: var(--radius-sm); }
+  .unreachable { display: flex; gap: 11px; color: var(--ink-dim); font-size: 13px; padding: 16px 18px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .unreachable svg { color: var(--bad); flex-shrink: 0; margin-top: 1px; }
+  .unreachable code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+
+  /* ---------------------------------------------------------------- KPI strip */
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 11px; margin-bottom: 26px; }
+  .panel-blue .kpis { grid-template-columns: repeat(5, 1fr); }
+  @media (max-width: 860px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 460px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 15px 13px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+  .kpi::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2.5px; background: var(--line); }
+  .kpi .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+  .kpi svg { color: var(--ink-faint); opacity: .85; flex-shrink: 0; }
+  .kpi .n { font-size: 27px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; margin-top: 10px; }
+  .kpi .k { font-size: 11px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .5px; margin-top: 5px; font-weight: 600; }
+  .kpi.accent::before, .kpi.accent svg { background: var(--accent); color: var(--accent); }
+  .kpi.ok::before { background: var(--ok); } .kpi.ok svg { color: var(--ok); }
+  .kpi.warn::before { background: var(--warn); } .kpi.warn svg { color: var(--warn); }
+  .kpi.bad::before { background: var(--bad); } .kpi.bad svg { color: var(--bad); }
+  .kpi.info::before { background: var(--info); } .kpi.info svg { color: var(--info); }
+  .kpi.slate::before { background: var(--slate); } .kpi.slate svg { color: var(--slate); }
+
+  /* ---------------------------------------------------------------- sections / panels */
+  h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .7px; color: var(--ink-faint);
+    margin: 30px 0 11px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  h3.sec::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  thead th { color: var(--ink-faint); font-weight: 650; font-size: 11px; text-transform: uppercase; letter-spacing: .4px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); }
+  tbody tr:last-child td { border-bottom: 0; } tbody tr:hover { background: var(--surface-2); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.sub { color: var(--ink-faint); padding: 18px 14px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 650; letter-spacing: .2px; border: 1px solid currentColor; line-height: 1.6; text-transform: uppercase; }
+  .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+  .pill.info { color: var(--info); } .pill.slate { color: var(--slate); } .pill.faint { color: var(--ink-faint); }
+
+  .timeline { list-style: none; margin: 0; padding: 18px 20px 18px 26px; }
+  .timeline li { position: relative; padding: 10px 0 10px 22px; border-left: 2px solid var(--line-soft); }
+  .timeline li:last-child { border-left-color: transparent; }
+  .timeline li::before { content: ""; position: absolute; left: -7px; top: 16px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--slate); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+  .timeline li.ok::before { background: var(--ok); } .timeline li.warn::before { background: var(--warn); }
+  .timeline li.bad::before { background: var(--bad); } .timeline li.info::before { background: var(--info); }
+  .tl-head { display: flex; gap: 9px; align-items: baseline; flex-wrap: wrap; }
+  .tl-act { font-weight: 650; } .tl-time { color: var(--ink-faint); font-size: 11.5px; margin-left: auto; }
+  .tl-detail { color: var(--ink-dim); font-size: 12px; margin-top: 3px; }
+
+  .note { display: flex; gap: 11px; color: var(--ink-dim); font-size: 12.5px; margin-top: 18px; padding: 14px 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .note svg { flex-shrink: 0; color: var(--info); margin-top: 1px; }
+  .note b { color: var(--ink); }
+
+  /* ---------------------------------------------------------------- Blue incident cards */
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field span { font-size: 10.5px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .4px; font-weight: 650; }
+  input#analyst { padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; width: 150px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 14px; box-shadow: var(--shadow); border-left: 3px solid var(--line); }
+  .card.sev-pending_approval { border-left-color: var(--warn); }
+  .card.sev-executed { border-left-color: var(--ok); }
+  .card.sev-failed, .card.sev-rolled_back { border-left-color: var(--bad); }
+  .card.sev-not_required { border-left-color: var(--slate); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .title { font-weight: 650; font-size: 15px; flex: 1; letter-spacing: .1px; }
+  .badge { font-size: 11px; font-weight: 650; letter-spacing: .3px; text-transform: uppercase;
+    padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; }
+  .s-pending_approval { color: var(--warn); } .s-executed { color: var(--ok); }
+  .s-failed, .s-rolled_back { color: var(--bad); } .s-not_required { color: var(--slate); }
+  .muted { color: var(--ink-dim); font-size: 12.5px; margin-top: 7px; }
+  .plan-line { margin-top: 7px; font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  h4.mini { font-size: 11px; margin: 0 0 7px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+  h4.mini:not(:first-child) { margin-top: 14px; }
+  .bar { display: flex; align-items: center; gap: 9px; font-size: 12px; margin: 4px 0; }
+  .bar span.n { width: 185px; text-align: right; color: var(--ink-dim); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .bar i { display: block; height: 9px; border-radius: 3px; min-width: 2px; }
+  .bar span.v { width: 54px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  pre { background: var(--surface-2); border: 1px solid var(--line-soft); padding: 10px 11px; border-radius: var(--radius-sm);
+    font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; margin: 6px 0 0; color: var(--ink-dim); }
+  .btns { margin-top: 13px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .mitre { color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px;
+    padding: 1px 6px; font-size: 11px; font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; }
+  .low-conf { color: var(--warn); font-weight: 650; }
+  p.center-muted { padding: 30px 0; text-align: center; font-size: 13.5px; color: var(--ink-dim); }
+
+  /* ---------------------------------------------------------------- toasts */
+  .toasts { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; flex-direction: column; gap: 8px; width: 320px; }
+  .toast { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--slate);
+    border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 11px 13px; font-size: 12.5px; color: var(--ink);
+    display: flex; gap: 9px; align-items: flex-start; animation: toast-in .18s ease-out; }
+  .toast.ok { border-left-color: var(--ok); } .toast.error { border-left-color: var(--bad); } .toast.info { border-left-color: var(--info); }
+  .toast svg { flex-shrink: 0; margin-top: 1px; }
+  .toast.ok svg { color: var(--ok); } .toast.error svg { color: var(--bad); } .toast.info svg { color: var(--info); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ---------------------------------------------------------------- run log + history */
+  .logbox { background: #05070a; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px;
+    font-size: 11.5px; line-height: 1.5; color: #9fe8b8; max-height: 150px; overflow: auto; margin: 2px 0 18px; }
+  @media (prefers-color-scheme: light) { .logbox { background: #0f1115; color: #8fe0ab; } }
+  .logbox .l { white-space: pre-wrap; word-break: break-all; }
+  select#r-history { padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12px; max-width: 230px; }
+</style>
+</head>
+<body>
+
+<div class="shellbar">
+  <span class="mark"></span>
+  <h1>Security Platform &middot; Operator Console</h1>
+  <div class="spacer"></div>
+  <span class="status" id="redHealth"><span class="dot"></span>Red service</span>
+  <span class="status" id="blueHealth"><span class="dot"></span>Blue service</span>
+</div>
+<nav class="tabs">
+  <button class="tab active" data-tab="red"><span class="dot"></span>Red Operations</button>
+  <button class="tab" data-tab="blue"><span class="dot"></span>Blue Operations</button>
+</nav>
+
+<!-- ============================================================ RED PANEL -->
+<section class="panel panel-red active" id="panel-red">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 2 28 7v9c0 8-5.2 13.6-12 15C9.2 29.6 4 24 4 16V7l12-5Z" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M11 16.3 14.3 19.6 21.3 12.6" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div><h2>Red Operator Console</h2><div class="sub">attack campaign &amp; operator audit trail</div></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="chipbar" id="r-runMeta"></div>
+    </div>
+
+    <div class="controls">
+      <div class="switch-row"><label class="switch"><input type="checkbox" id="r-live" checked><span class="track"></span><span class="knob"></span></label> Live (drive the lab)</div>
+      <div class="switch-row"><label class="switch"><input type="checkbox" id="r-ai"><span class="track"></span><span class="knob"></span></label> AI planner (A-03)</div>
+      <button class="run" id="r-runBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3v18l15-9z"/></svg>
+        Run campaign
+      </button>
+      <span class="run-status" id="r-runStatus"><span class="spin"></span><span id="r-runStatusText">idle</span></span>
+      <select id="r-history"><option value="">recent runs&hellip;</option></select>
+      <div class="spacer"></div>
+      <span class="pill" id="r-sourceBadge">sample data</span>
+    </div>
+    <div class="logbox mono" id="r-logbox" hidden></div>
+    <details class="importer"><summary>or load a saved run from disk</summary>
+      <label class="dropzone"><span>&#8593;</span><span><b>campaign_run.json</b></span><input type="file" id="r-runFile" accept=".json,application/json"></label>
+      <label class="dropzone"><span>&#8593;</span><span><b>audit red.jsonl</b></span><input type="file" id="r-auditFile" accept=".jsonl,.json,.log,text/plain"></label>
+    </details>
+    <div class="err" id="r-err" hidden></div>
+    <div class="unreachable" id="r-unreachable" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.2" r=".4" fill="currentColor"/></svg>
+      <div>Red's run-trigger API isn't reachable at <code>http://127.0.0.1:8912</code>. Start it with
+      <code class="mono">python -m red_team.service</code> from <code>red/</code>, or use the file import above to review a saved run offline.</div>
+    </div>
+
+    <div class="row" style="display:flex; gap:8px; margin-bottom:14px;">
+      <button class="ghost" id="r-dlRun">&#8595; Download campaign_run.json</button>
+      <button class="ghost" id="r-dlAudit">&#8595; Download audit log</button>
+    </div>
+    <div class="kpis" id="r-kpis"></div>
+
+    <h3 class="sec">Assets</h3>
+    <div class="box"><table id="r-assetTable">
+      <thead><tr><th>Asset</th><th>Plan</th><th class="num">Verified</th><th class="num">Posted</th>
+        <th class="num">Queued</th><th class="num">Rejected</th><th class="num">Errors</th><th class="num">Weaknesses</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+
+    <h3 class="sec">Operator audit trail (M01-06)</h3>
+    <div class="box"><ol class="timeline" id="r-timeline"></ol></div>
+
+    <div class="note">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.2" r=".4" fill="currentColor"/></svg>
+      <div>Only gate-verified PoCs become Findings and reach GRC. Weaknesses are recorded here but are
+      <b>never exported</b> as Findings &mdash; pending ADR-005. The audit log carries no tokens or payloads.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ BLUE PANEL -->
+<section class="panel panel-blue" id="panel-blue">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="16" cy="16" r="13" stroke="var(--accent)" stroke-width="1.8"/>
+          <path d="M16 9v7l5 3" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div><h2>Blue Team (CNC 411) &middot; SOC XAI Triage Workbench</h2><div class="sub">detections, XAI explanations &amp; containment approvals</div></div>
+      </div>
+      <div class="spacer"></div>
+      <div class="field"><span>Analyst ID</span><input id="analyst" value="soc-analyst-01"></div>
+      <button class="run primary" id="ingest" style="padding:8px 14px;">Ingest lab logs</button>
+      <button class="ghost" id="refresh">Refresh</button>
+    </div>
+    <div class="unreachable" id="b-unreachable" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.2" r=".4" fill="currentColor"/></svg>
+      <div>Blue's API isn't reachable at <code>http://127.0.0.1:8010</code>. Start it with
+      <code class="mono">python -m blue_team serve --port 8010</code> from <code>blue/</code>.</div>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div id="list"><p class="center-muted">Loading&hellip;</p></div>
+  </div>
+</section>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+// ================================================================ toasts
+const TOAST_ICON = {
+  ok: '<path d="M12 2 20 5.5v6c0 5.6-3.6 9.5-8 10.5-4.4-1-8-4.9-8-10.5v-6L12 2Z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/>',
+  error: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.2" r=".4" fill="currentColor"/>',
+};
+function showToast(message, kind = "info") {
+  const box = document.getElementById("toasts");
+  const t = document.createElement("div");
+  t.className = "toast " + kind;
+  t.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TOAST_ICON[kind] || TOAST_ICON.info}</svg><div></div>`;
+  t.lastElementChild.textContent = message;
+  box.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 4200);
+}
+function downloadJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ================================================================ tabs
+const RED_API = "http://127.0.0.1:8912";
+const BLUE_API = "http://127.0.0.1:8010";
+
+document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === btn));
+  const team = btn.dataset.tab;
+  document.getElementById("panel-red").classList.toggle("active", team === "red");
+  document.getElementById("panel-blue").classList.toggle("active", team === "blue");
+}));
+
+async function pingStatus(url, el) {
+  const badge = document.getElementById(el);
+  try {
+    const r = await fetch(url + "/health", { signal: AbortSignal.timeout(2500) });
+    badge.classList.toggle("up", r.ok); badge.classList.toggle("down", !r.ok);
+  } catch { badge.classList.add("down"); badge.classList.remove("up"); }
+  return badge.classList.contains("up");
+}
+
+// ================================================================ RED panel
+(function redConsole() {
+  const SAMPLE_RUN = { mode: "integrated", exercise_run_id: "66f67171-8704-4437-9b92-de4f9b4715af",
+    assets: [{ asset_id: "d8162aaf-6c70-42ed-8e96-7ffa40104d0e", plan_source: "fallback",
+      verified: 1, weaknesses: 2, posted: 1, queued: 0, rejected: 0, errors: 0 }] };
+  const SAMPLE_AUDIT = [
+    {ts:"2026-12-17T14:27:07Z",action:"campaign.start",target:"d8162aaf-6c70-42ed-8e96-7ffa40104d0e",result:"ok"},
+    {ts:"2026-12-17T14:27:07Z",action:"plan",target:null,result:"disabled",source:"fallback",n:4},
+    {ts:"2026-12-17T14:27:08Z",action:"engine.run",target:"web_session",result:"ok",verified:1,rejected:1,weaknesses:2},
+    {ts:"2026-12-17T14:27:08Z",action:"finding.post",target:null,result:"accepted",finding_id:"e935b8f7-c26f-47a6-af6a-b8f8f474898a"},
+    {ts:"2026-12-17T14:27:08Z",action:"campaign.end",target:"d8162aaf-6c70-42ed-8e96-7ffa40104d0e",result:"ok",verified:1,posted:1,queued:0,rejected:0,weaknesses:2},
+  ];
+  const RESULT_CLASS = { ok: "ok", accepted: "ok", duplicate: "info", queued: "warn", rejected: "bad", error: "bad", disabled: "faint" };
+  const el = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const shortId = (s) => (s && /^[0-9a-f-]{20,}$/i.test(s)) ? s.slice(0, 8) + "\u2026" : s;
+  const sum = (assets, key) => assets.reduce((a, x) => a + (x[key] || 0), 0);
+  const KPI_ICON = {
+    assets: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M4 15a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2Z"/>',
+    verified: '<path d="M12 2 20 5.5v6c0 5.6-3.6 9.5-8 10.5-4.4-1-8-4.9-8-10.5v-6L12 2Z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/>',
+    posted: '<path d="M3 11 20 4l-4.5 17-4-7-7-3Z"/>',
+    queued: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+    rejected: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+    weaknesses: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><circle cx="12" cy="16.6" r=".45" fill="currentColor"/>',
+  };
+  const CLS = { assets: "accent", verified: "info", posted: "ok", queued: "warn", rejected: "bad", weaknesses: "slate" };
+  const kpiIcon = (k) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${KPI_ICON[k] || ""}</svg>`;
+
+  function render(run, audit, isSample) {
+    el("r-err").hidden = true;
+    const badge = el("r-sourceBadge");
+    badge.className = "pill " + (isSample ? "warn" : "ok");
+    badge.textContent = isSample ? "sample data" : "live result";
+    const assets = run.assets || [];
+    el("r-runMeta").innerHTML =
+      `<span class="chip">mode <b>${esc(run.mode || "?")}</b></span>` +
+      `<span class="chip">exercise <b class="mono">${esc(shortId(run.exercise_run_id) || "?")}</b></span>` +
+      `<span class="chip"><b>${assets.length}</b>&nbsp;asset${assets.length === 1 ? "" : "s"}</span>`;
+    const tiles = [["assets", assets.length, "assets"], ["verified", sum(assets, "verified"), "verified"],
+      ["posted", sum(assets, "posted"), "posted"], ["queued", sum(assets, "queued"), "queued"],
+      ["rejected", sum(assets, "rejected"), "rejected"], ["weaknesses", sum(assets, "weaknesses"), "weaknesses"]];
+    el("r-kpis").innerHTML = tiles.map(([k, n, label]) =>
+      `<div class="kpi ${CLS[k]}"><div class="top">${kpiIcon(k)}</div><div class="n">${n}</div><div class="k">${label}</div></div>`).join("");
+    el("r-assetTable").querySelector("tbody").innerHTML = assets.map(a => {
+      const plan = a.plan_source === "llm" ? '<span class="pill info">llm</span>' : '<span class="pill faint">fallback</span>';
+      const rej = a.rejected ? `<span class="pill bad">${a.rejected}</span>` : "0";
+      const err = a.errors ? `<span class="pill bad">${a.errors}</span>` : "0";
+      const q = a.queued ? `<span class="pill warn">${a.queued}</span>` : "0";
+      return `<tr><td class="mono">${esc(shortId(a.asset_id))}</td><td>${plan}</td>` +
+        `<td class="num">${a.verified || 0}</td><td class="num">${a.posted || 0}</td>` +
+        `<td class="num">${q}</td><td class="num">${rej}</td><td class="num">${err}</td><td class="num">${a.weaknesses || 0}</td></tr>`;
+    }).join("") || `<tr><td colspan="8" class="sub">no assets in this run</td></tr>`;
+    el("r-timeline").innerHTML = (audit || []).map(line => {
+      const cls = RESULT_CLASS[line.result] || "slate";
+      const extras = Object.entries(line)
+        .filter(([k]) => !["ts", "action", "result", "service", "event", "actor", "exercise_run_id", "target"].includes(k))
+        .map(([k, v]) => `${k}=${esc(shortId(String(v)))}`).join("  ");
+      const tgt = line.target ? ` <span class="pill faint">${esc(shortId(line.target))}</span>` : "";
+      return `<li class="${cls}"><div class="tl-head"><span class="tl-act">${esc(line.action || "?")}</span>` +
+        `<span class="pill ${cls}">${esc(line.result || "?")}</span>${tgt}<span class="tl-time mono">${esc(line.ts || "")}</span></div>` +
+        (extras ? `<div class="tl-detail mono">${extras}</div>` : "") + `</li>`;
+    }).join("") || `<li class="slate"><div class="tl-detail">no audit lines</div></li>`;
+  }
+  function showError(msg) { const e = el("r-err"); e.textContent = msg; e.hidden = false; }
+  function readFile(input, onJson, parseLines) {
+    input.addEventListener("change", () => {
+      const f = input.files && input.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          if (parseLines) onJson(r.result.split(/\r?\n/).filter(Boolean).map(JSON.parse));
+          else onJson(JSON.parse(r.result));
+        } catch (e) { showError("Could not parse " + f.name + ": " + e.message); }
+      };
+      r.readAsText(f);
+    });
+  }
+  let state = { run: SAMPLE_RUN, audit: SAMPLE_AUDIT };
+  readFile(el("r-runFile"), (run) => { state.run = run; render(state.run, state.audit, false); }, false);
+  readFile(el("r-auditFile"), (rows) => { state.audit = rows; render(state.run, state.audit, false); }, true);
+  render(state.run, state.audit, true);
+
+  el("r-dlRun").addEventListener("click", () => downloadJson(`campaign_run_${(state.run.exercise_run_id || "run").slice(0, 8)}.json`, state.run));
+  el("r-dlAudit").addEventListener("click", () => downloadJson(`red_audit_${(state.run.exercise_run_id || "run").slice(0, 8)}.json`, state.audit));
+
+  const statusEl = el("r-runStatus"), statusText = el("r-runStatusText"), runBtn = el("r-runBtn"), logbox = el("r-logbox");
+  function setStatus(busy, text) { statusEl.classList.toggle("busy", busy); statusText.textContent = text; runBtn.disabled = busy; }
+  function showLog(lines) {
+    logbox.hidden = !lines || !lines.length;
+    if (!lines) return;
+    logbox.innerHTML = lines.map(l => `<div class="l">${esc(l)}</div>`).join("");
+    logbox.scrollTop = logbox.scrollHeight;
+  }
+
+  async function refreshHistory(selectId) {
+    try {
+      const runs = await fetch(`${RED_API}/api/v1/red/runs`).then(r => r.json());
+      const sel = el("r-history");
+      const opts = ['<option value="">recent runs&hellip;</option>'].concat(runs.map(r => {
+        const label = `${r.started_at.slice(5, 16).replace("T", " ")} \u00b7 ${r.status}${r.live ? " \u00b7 live" : ""}`;
+        return `<option value="${r.run_id}">${esc(label)}</option>`;
+      }));
+      sel.innerHTML = opts.join("");
+      if (selectId) sel.value = selectId;
+    } catch { /* history is a convenience; a failed refresh just leaves the list as it was */ }
+  }
+  el("r-history").addEventListener("change", async (e) => {
+    const id = e.target.value; if (!id) return;
+    const rec = await fetch(`${RED_API}/api/v1/red/runs/${id}`).then(r => r.json());
+    showLog(null);
+    if (rec.campaign_run) render(rec.campaign_run, rec.audit, false);
+    else showToast("That run has no result yet (" + rec.status + ")", "info");
+  });
+
+  async function poll(runId) {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1800));
+      const res = await fetch(`${RED_API}/api/v1/red/runs/${runId}`);
+      const rec = await res.json();
+      showLog(rec.log_tail);
+      if (rec.status === "recon" || rec.status === "campaign" || rec.status === "queued") {
+        setStatus(true, rec.status + "\u2026"); continue;
+      }
+      if (rec.status === "done") {
+        setStatus(false, "done"); render(rec.campaign_run, rec.audit, false);
+        showToast("Campaign finished: " + (rec.campaign_run.assets || []).length + " asset(s) run", "ok");
+        refreshHistory(runId);
+        return;
+      }
+      setStatus(false, "error"); showError(rec.error || "run failed");
+      showToast("Run failed: " + (rec.error || "see details above"), "error");
+      refreshHistory(runId);
+      return;
+    }
+  }
+  runBtn.addEventListener("click", async () => {
+    setStatus(true, "starting\u2026");
+    el("r-err").hidden = true;
+    try {
+      const res = await fetch(`${RED_API}/api/v1/red/runs`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ live: el("r-live").checked, no_llm: !el("r-ai").checked }),
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const { run_id } = await res.json();
+      refreshHistory();
+      await poll(run_id);
+    } catch (e) {
+      setStatus(false, "idle"); showError("Could not reach the run-trigger API: " + e.message);
+      showToast("Could not start the run: " + e.message, "error");
+    }
+  });
+
+  pingStatus(RED_API, "redHealth").then(up => {
+    el("r-unreachable").hidden = up; runBtn.disabled = !up;
+    if (up) refreshHistory();
+  });
+})();
+
+// ================================================================ BLUE panel
+(function blueWorkbench() {
+  const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const analyst = () => document.getElementById('analyst').value.trim();
+  async function call(method, path, body) {
+    const r = await fetch(BLUE_API + path, { method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) showToast((data.detail && data.detail.error && data.detail.error.message) || ('HTTP ' + r.status), 'error');
+    return data;
+  }
+  const KPI_ICON = {
+    total: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M4 15a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2Z"/>',
+    pending: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+    executed: '<path d="M12 2 20 5.5v6c0 5.6-3.6 9.5-8 10.5-4.4-1-8-4.9-8-10.5v-6L12 2Z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/>',
+    failed: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+    tier1: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><circle cx="12" cy="16.6" r=".45" fill="currentColor"/>',
+  };
+  const CLS = { total: "accent", pending: "warn", executed: "ok", failed: "bad", tier1: "info" };
+  const kpiIcon = (k) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${KPI_ICON[k] || ""}</svg>`;
+  function renderKpis(data) {
+    const total = data.length, pending = data.filter(i => i.status === 'pending_approval').length,
+      executed = data.filter(i => i.status === 'executed').length,
+      failed = data.filter(i => i.status === 'failed' || i.status === 'rolled_back').length,
+      tier1 = data.filter(i => i.asset.criticality_tier === 1).length;
+    const tiles = [['total', total, 'incidents'], ['pending', pending, 'pending approval'],
+      ['executed', executed, 'contained'], ['failed', failed, 'failed / rolled back'], ['tier1', tier1, 'tier-1 assets']];
+    document.getElementById('kpis').innerHTML = tiles.map(([k, n, label]) =>
+      `<div class="kpi ${CLS[k]}">${kpiIcon(k)}<div class="n">${n}</div><div class="k">${label}</div></div>`).join('');
+  }
+  function bars(features) {
+    const box = $('div');
+    const max = Math.max(0.01, ...features.map(f => Math.abs(f.shap)));
+    for (const f of features) {
+      const b = $('div', 'bar');
+      b.append($('span', 'n', `${f.feature} = ${f.value}`));
+      const i = $('i'); i.style.width = (Math.abs(f.shap) / max * 180) + 'px';
+      i.style.background = f.shap >= 0 ? 'var(--bad)' : 'var(--ok)';
+      b.append(i, $('span', 'v', (f.shap >= 0 ? '+' : '') + f.shap.toFixed(3)));
+      box.append(b);
+    }
+    return box;
+  }
+  function card(inc) {
+    const c = $('div', 'card sev-' + inc.status);
+    const p = inc.alerts[0];
+    const head = $('div', 'row');
+    head.append($('div', 'title', `${p.name} \u2014 ${inc.asset.hostname || p.entity} (tier ${inc.asset.criticality_tier})`));
+    head.append($('span', 'badge s-' + inc.status, inc.status.replace('_', ' ')));
+    c.append(head);
+    const meta = $('div', 'muted');
+    meta.append(document.createTextNode('MITRE '));
+    p.mitre_ids.forEach((m, idx) => { if (idx) meta.append(', '); meta.append($('span', 'mitre', m)); });
+    meta.append(document.createTextNode(` | source ${p.entity} | confidence ${p.confidence} | ${p.detection_sources.join(' + ')}`));
+    if (p.low_confidence) { meta.append(' | '); meta.append($('span', 'low-conf', 'LOW CONFIDENCE')); }
+    c.append(meta);
+    c.append($('div', 'plan-line', `Planned action: ${inc.target || 'none'}  \u2014  ${inc.gate ? inc.gate.reason : inc.plan_note}`));
+    const k = inc.kpis;
+    c.append($('div', 'muted', `MTTD ${k.mttd_sec ?? '-'} s | MTTC ${k.mttc_sec ?? '-'} s | MTTR ${k.mttr_sec ?? '-'} s | revision ${inc.revision} | sent to GRC: ${inc.last_post ? (inc.last_post.status || inc.last_post.note) : '-'}`));
+    const g = $('div', 'grid2');
+    const left = $('div');
+    left.append($('h4', 'mini', 'Why (XAI)'), $('div', '', p.xai.summary));
+    if (p.xai.top_features.length) { left.append($('h4', 'mini', `SHAP contributions (base ${p.xai.base_value})`), bars(p.xai.top_features)); }
+    const right = $('div');
+    right.append($('h4', 'mini', `Analyst brief (${p.triage_engine || 'n/a'})`), $('div', '', p.triage_brief || '-'));
+    right.append($('h4', 'mini', `Evidence (${p.evidence_count} log lines)`));
+    right.append($('pre', '', p.evidence.map(e => `[${e.source}] ${e.raw_log}`).join('\n')));
+    if (inc.poc_retests.length) {
+      right.append($('h4', 'mini', 'Red PoC retest (M07-04)'));
+      right.append($('div', '', inc.poc_retests.map(r => `${r.finding_id.slice(0, 8)}: ${r.result} (control ${r.control_check})`).join(' | ')));
+    }
+    g.append(left, right); c.append(g);
+    const btns = $('div', 'btns');
+    const id = inc.incident_id, base = `/api/v1/blue/incidents/${id}`;
+    const add = (label, cls, fn, okMsg) => { const b = $('button', 'ghost ' + cls, label); b.onclick = async () => { const d = await fn(); if (okMsg && !(d && d.detail)) showToast(okMsg, 'ok'); load(); }; btns.append(b); };
+    if (inc.status === 'pending_approval') {
+      add('Approve containment', 'primary', () => call('POST', base + '/approve', { analyst_id: analyst() }), 'Containment approved');
+      add('Reject (false positive)', 'danger', () => call('POST', base + '/reject', { analyst_id: analyst(), reason: prompt('Reason?') || 'false positive' }), 'Incident rejected');
+    }
+    if (inc.related_finding_ids.length) add('Retest Red PoCs', '', () => call('POST', base + '/retest'), 'Retest triggered');
+    if (inc.status === 'executed') {
+      add('Roll back', 'danger', () => call('POST', base + '/rollback', { analyst_id: analyst() }), 'Rolled back');
+      add('Mark resolved', '', () => call('POST', base + '/resolve', { analyst_id: analyst(), note: 'verified clean' }), 'Marked resolved');
+    }
+    c.append(btns);
+    return c;
+  }
+  async function load() {
+    let data;
+    try { data = await fetch(BLUE_API + '/api/v1/blue/incidents').then(r => r.json()); }
+    catch { document.getElementById('b-unreachable').hidden = false; return; }
+    document.getElementById('b-unreachable').hidden = true;
+    renderKpis(data);
+    const list = document.getElementById('list'); list.replaceChildren();
+    if (!data.length) { list.append($('p', 'center-muted', 'No incidents yet. Click "Ingest lab logs".')); return; }
+    const order = { pending_approval: 0, failed: 1, executed: 2, rolled_back: 3, not_required: 4 };
+    data.sort((a, b) => (order[a.status] - order[b.status]) || (b.alerts[0].priority - a.alerts[0].priority));
+    data.forEach(i => list.append(card(i)));
+  }
+  document.getElementById('refresh').onclick = load;
+  document.getElementById('ingest').onclick = async () => { await call('POST', '/api/v1/blue/ingest'); load(); };
+  pingStatus(BLUE_API, "blueHealth").then(load);
+})();
+</script>
+</body>
+</html>
