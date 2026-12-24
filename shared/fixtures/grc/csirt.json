@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "description": "Synthetic CSIRT roster for the lab organisation. No real people.",
+  "members": [
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0001", "display_name": "Synthetic Incident Commander", "username": null, "role": "incident_commander", "responsibilities": ["Owns the response", "Approves escalation to level 3", "Chairs the AAR"], "escalation_level": 2, "contact": "#csirt-command"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0002", "display_name": "Synthetic SOC Lead", "username": null, "role": "lead_analyst", "responsibilities": ["Triage and investigation", "Containment requests"], "escalation_level": 2, "contact": "#soc"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0003", "display_name": "Synthetic SOC Analyst", "username": null, "role": "analyst", "responsibilities": ["Alert triage", "Evidence collection"], "escalation_level": 1, "contact": "#soc"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0004", "display_name": "Synthetic IT Operations", "username": null, "role": "it_operations", "responsibilities": ["Executes approved containment", "Restores service"], "escalation_level": 2, "contact": "#it-ops"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0005", "display_name": "Synthetic Legal Counsel", "username": null, "role": "legal", "responsibilities": ["Breach-notification assessment", "Regulator contact"], "escalation_level": 3, "contact": "#legal"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0006", "display_name": "Synthetic Communications", "username": null, "role": "communications", "responsibilities": ["Internal and customer communication"], "escalation_level": 3, "contact": "#comms"},
+    {"member_id": "4c1d2a10-0f3e-4b8a-9a51-1e0c7f3a0007", "display_name": "Synthetic CISO Office", "username": null, "role": "management", "responsibilities": ["Risk decisions", "Executive escalation"], "escalation_level": 3, "contact": "#ciso-office"}
+  ]
+}

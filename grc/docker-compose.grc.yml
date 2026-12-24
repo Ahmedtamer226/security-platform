@@ -1,0 +1,70 @@
+# GRC's service on the shared networks the root docker-compose.yml defines (STD s.8, owner
+# Hamo). The root file includes this one with project_directory set to the repository root,
+# so build contexts and bind mounts resolve against the root.
+#
+#   grc   asset registry + API-01/03/04, exercises, risk, compliance, continuity, RAG
+#         core network only, published on the loopback at 127.0.0.1:8001 -> container 8000
+#
+# Run from the repository root (the root file includes this one):
+#   docker compose up --build
+#
+# GRC validates three distinct non-empty service tokens at startup (STD s.8), so copy
+# .env.example to .env and fill RED_/BLUE_/ADMIN_SERVICE_TOKEN and
+# GRC_BOOTSTRAP_ADMIN_PASSWORD before bringing the stack up.
+name: secplat
+
+services:
+  grc:
+    build: {context: grc, dockerfile: Dockerfile}
+    image: secplat/grc:1.0.0
+    environment:
+      MODE: ${MODE:-standalone}
+      TZ: UTC
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      EXERCISE_RUN_ID: ${EXERCISE_RUN_ID:-66f67171-8704-4437-9b92-de4f9b4715af}
+      # The three service tokens (GRC requires three distinct, non-empty values).
+      RED_SERVICE_TOKEN: ${RED_SERVICE_TOKEN:-}
+      BLUE_SERVICE_TOKEN: ${BLUE_SERVICE_TOKEN:-}
+      ADMIN_SERVICE_TOKEN: ${ADMIN_SERVICE_TOKEN:-}
+      # Container-fixed paths (Alembic owns the schema; data and uploads are named volumes).
+      GRC_DATABASE_URL: sqlite:////data/grc.db
+      GRC_AUTO_CREATE_SCHEMA: "false"
+      FIXTURES_DIR: /shared/fixtures
+      GRC_UPLOADS_DIR: /app/uploads
+      GRC_CHROMA_DIR: /data/chroma
+      ANONYMIZED_TELEMETRY: "False"            # Chroma: no usage telemetry
+      # First admin (created only if no users exist). Must be >= 12 chars.
+      GRC_BOOTSTRAP_ADMIN_USERNAME: ${GRC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      GRC_BOOTSTRAP_ADMIN_PASSWORD: ${GRC_BOOTSTRAP_ADMIN_PASSWORD:-}
+      GRC_SESSION_TTL_MINUTES: ${GRC_SESSION_TTL_MINUTES:-480}
+      # Browser consoles allowed to call GRC: the frontend container and the Vite dev server.
+      GRC_CORS_ORIGINS: ${GRC_CORS_ORIGINS:-http://127.0.0.1:8090,http://localhost:8090,http://127.0.0.1:5173,http://localhost:5173}
+      # Regulatory RAG (Phase 3): the shared Ollama for embeddings and drafting.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text:v1.5}
+      GRC_EMBEDDER: ${GRC_EMBEDDER:-ollama}
+      GRC_VECTOR_STORE: ${GRC_VECTOR_STORE:-chroma}
+      GRC_LLM_BACKEND: ${GRC_LLM_BACKEND:-ollama}
+      GRC_MAX_UPLOAD_BYTES: ${GRC_MAX_UPLOAD_BYTES:-25000000}
+      GRC_RAG_TOP_K: ${GRC_RAG_TOP_K:-6}
+      GRC_RAG_MIN_SCORE: ${GRC_RAG_MIN_SCORE:-0.30}
+      # Signs CISO decisions; empty = derived from ADMIN_SERVICE_TOKEN (fine for the lab).
+      GRC_APPROVAL_SIGNING_KEY: ${GRC_APPROVAL_SIGNING_KEY:-}
+    volumes:
+      - grc-data:/data
+      - grc-uploads:/app/uploads
+      - ./shared/fixtures:/shared/fixtures:ro
+    ports: ["127.0.0.1:8001:8000"]           # loopback only
+    networks: [core]
+    depends_on:
+      ollama: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    # No Docker socket is mounted into any container (STD s.7).
+
+volumes:
+  grc-uploads: {}
