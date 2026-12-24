@@ -1,0 +1,376 @@
+{
+  "model": "blue-rf-1.0",
+  "threshold": 0.5,
+  "test_windows": 2048,
+  "malicious_windows": 90,
+  "benign_windows": 1958,
+  "rules": {
+    "TP": 60,
+    "TN": 1948,
+    "FP": 10,
+    "FN": 30,
+    "precision": 0.8571,
+    "recall": 0.6667,
+    "f1": 0.75,
+    "accuracy": 0.9805,
+    "false_positive_rate": 0.00511
+  },
+  "ml": {
+    "TP": 86,
+    "TN": 1957,
+    "FP": 1,
+    "FN": 4,
+    "precision": 0.9885,
+    "recall": 0.9556,
+    "f1": 0.9718,
+    "accuracy": 0.9976,
+    "false_positive_rate": 0.00051
+  },
+  "hybrid": {
+    "TP": 90,
+    "TN": 1947,
+    "FP": 11,
+    "FN": 0,
+    "precision": 0.8911,
+    "recall": 1.0,
+    "f1": 0.9424,
+    "accuracy": 0.9946,
+    "false_positive_rate": 0.00562
+  },
+  "threshold_sweep": [
+    {
+      "threshold": 0.1,
+      "ml": {
+        "TP": 90,
+        "TN": 844,
+        "FP": 1114,
+        "FN": 0,
+        "precision": 0.0748,
+        "recall": 1.0,
+        "f1": 0.1391,
+        "accuracy": 0.4561,
+        "false_positive_rate": 0.56895
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 844,
+        "FP": 1114,
+        "FN": 0,
+        "precision": 0.0748,
+        "recall": 1.0,
+        "f1": 0.1391,
+        "accuracy": 0.4561,
+        "false_positive_rate": 0.56895
+      }
+    },
+    {
+      "threshold": 0.2,
+      "ml": {
+        "TP": 90,
+        "TN": 1218,
+        "FP": 740,
+        "FN": 0,
+        "precision": 0.1084,
+        "recall": 1.0,
+        "f1": 0.1957,
+        "accuracy": 0.6387,
+        "false_positive_rate": 0.37794
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 1213,
+        "FP": 745,
+        "FN": 0,
+        "precision": 0.1078,
+        "recall": 1.0,
+        "f1": 0.1946,
+        "accuracy": 0.6362,
+        "false_positive_rate": 0.38049
+      }
+    },
+    {
+      "threshold": 0.3,
+      "ml": {
+        "TP": 88,
+        "TN": 1902,
+        "FP": 56,
+        "FN": 2,
+        "precision": 0.6111,
+        "recall": 0.9778,
+        "f1": 0.7521,
+        "accuracy": 0.9717,
+        "false_positive_rate": 0.0286
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 1893,
+        "FP": 65,
+        "FN": 0,
+        "precision": 0.5806,
+        "recall": 1.0,
+        "f1": 0.7347,
+        "accuracy": 0.9683,
+        "false_positive_rate": 0.0332
+      }
+    },
+    {
+      "threshold": 0.4,
+      "ml": {
+        "TP": 88,
+        "TN": 1937,
+        "FP": 21,
+        "FN": 2,
+        "precision": 0.8073,
+        "recall": 0.9778,
+        "f1": 0.8844,
+        "accuracy": 0.9888,
+        "false_positive_rate": 0.01073
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 1928,
+        "FP": 30,
+        "FN": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571,
+        "accuracy": 0.9854,
+        "false_positive_rate": 0.01532
+      }
+    },
+    {
+      "threshold": 0.5,
+      "ml": {
+        "TP": 86,
+        "TN": 1957,
+        "FP": 1,
+        "FN": 4,
+        "precision": 0.9885,
+        "recall": 0.9556,
+        "f1": 0.9718,
+        "accuracy": 0.9976,
+        "false_positive_rate": 0.00051
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 1947,
+        "FP": 11,
+        "FN": 0,
+        "precision": 0.8911,
+        "recall": 1.0,
+        "f1": 0.9424,
+        "accuracy": 0.9946,
+        "false_positive_rate": 0.00562
+      }
+    },
+    {
+      "threshold": 0.6,
+      "ml": {
+        "TP": 73,
+        "TN": 1958,
+        "FP": 0,
+        "FN": 17,
+        "precision": 1.0,
+        "recall": 0.8111,
+        "f1": 0.8957,
+        "accuracy": 0.9917,
+        "false_positive_rate": 0.0
+      },
+      "hybrid": {
+        "TP": 90,
+        "TN": 1948,
+        "FP": 10,
+        "FN": 0,
+        "precision": 0.9,
+        "recall": 1.0,
+        "f1": 0.9474,
+        "accuracy": 0.9951,
+        "false_positive_rate": 0.00511
+      }
+    },
+    {
+      "threshold": 0.7,
+      "ml": {
+        "TP": 70,
+        "TN": 1958,
+        "FP": 0,
+        "FN": 20,
+        "precision": 1.0,
+        "recall": 0.7778,
+        "f1": 0.875,
+        "accuracy": 0.9902,
+        "false_positive_rate": 0.0
+      },
+      "hybrid": {
+        "TP": 89,
+        "TN": 1948,
+        "FP": 10,
+        "FN": 1,
+        "precision": 0.899,
+        "recall": 0.9889,
+        "f1": 0.9418,
+        "accuracy": 0.9946,
+        "false_positive_rate": 0.00511
+      }
+    },
+    {
+      "threshold": 0.8,
+      "ml": {
+        "TP": 43,
+        "TN": 1958,
+        "FP": 0,
+        "FN": 47,
+        "precision": 1.0,
+        "recall": 0.4778,
+        "f1": 0.6466,
+        "accuracy": 0.9771,
+        "false_positive_rate": 0.0
+      },
+      "hybrid": {
+        "TP": 76,
+        "TN": 1948,
+        "FP": 10,
+        "FN": 14,
+        "precision": 0.8837,
+        "recall": 0.8444,
+        "f1": 0.8636,
+        "accuracy": 0.9883,
+        "false_positive_rate": 0.00511
+      }
+    },
+    {
+      "threshold": 0.9,
+      "ml": {
+        "TP": 30,
+        "TN": 1958,
+        "FP": 0,
+        "FN": 60,
+        "precision": 1.0,
+        "recall": 0.3333,
+        "f1": 0.5,
+        "accuracy": 0.9707,
+        "false_positive_rate": 0.0
+      },
+      "hybrid": {
+        "TP": 70,
+        "TN": 1948,
+        "FP": 10,
+        "FN": 20,
+        "precision": 0.875,
+        "recall": 0.7778,
+        "f1": 0.8235,
+        "accuracy": 0.9854,
+        "false_positive_rate": 0.00511
+      }
+    }
+  ],
+  "per_attack": {
+    "A1/variant0": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A1/variant1": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 0.6,
+      "recall_hybrid": 1.0
+    },
+    "A2/variant0": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A2/variant1": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 0.6,
+      "recall_hybrid": 1.0
+    },
+    "A3/variant0": {
+      "windows": 10,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A3/variant1": {
+      "windows": 10,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A4/variant0": {
+      "windows": 10,
+      "recall_rules": 0.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A4/variant1": {
+      "windows": 10,
+      "recall_rules": 0.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A5/variant0": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A5/variant1": {
+      "windows": 5,
+      "recall_rules": 1.0,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A6/variant0": {
+      "windows": 10,
+      "recall_rules": 0.5,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    },
+    "A6/variant1": {
+      "windows": 10,
+      "recall_rules": 0.5,
+      "recall_ml": 1.0,
+      "recall_hybrid": 1.0
+    }
+  },
+  "per_os_hybrid": {
+    "linux": {
+      "TP": 20,
+      "TN": 147,
+      "FP": 0,
+      "FN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "false_positive_rate": 0.0
+    },
+    "network": {
+      "TP": 30,
+      "TN": 847,
+      "FP": 0,
+      "FN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "false_positive_rate": 0.0
+    },
+    "windows": {
+      "TP": 40,
+      "TN": 953,
+      "FP": 11,
+      "FN": 0,
+      "precision": 0.7843,
+      "recall": 1.0,
+      "f1": 0.8791,
+      "accuracy": 0.989,
+      "false_positive_rate": 0.01141
+    }
+  }
+}

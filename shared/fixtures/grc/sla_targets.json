@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "source": "Lab planning targets set by the GRC owner for the capstone exercise (synthetic organisation). Confirm with the team; replace with the organisation's real incident-response SLAs.",
+  "definitions": {
+    "mttd_sec": "detected_at - attack_started_at",
+    "mttc_sec": "contained_at - detected_at",
+    "mttr_sec": "resolved_at - detected_at"
+  },
+  "tiers": {
+    "1": {"mttd_sec": 900, "mttc_sec": 3600, "mttr_sec": 14400},
+    "2": {"mttd_sec": 1800, "mttc_sec": 7200, "mttr_sec": 28800},
+    "3": {"mttd_sec": 3600, "mttc_sec": 14400, "mttr_sec": 86400},
+    "4": {"mttd_sec": 14400, "mttc_sec": 43200, "mttr_sec": 172800}
+  }
+}

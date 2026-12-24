@@ -1,0 +1,207 @@
+[
+  {
+    "schema_version": "1.0",
+    "incident_id": "76b29886-397e-431b-9575-80452dfc50c4",
+    "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+    "asset_id": "d8162aaf-6c70-42ed-8e96-7ffa40104d0e",
+    "revision": 4,
+    "alert_ids": [
+      "1b0c10dc-ae04-46da-9dbb-bd55036eafb1",
+      "5d6657e1-b6bc-4d6d-a0e7-fe2d799aa98d"
+    ],
+    "mitre_ids": [
+      "T1190"
+    ],
+    "xai_explanation": {
+      "model": "blue-rf-1.0",
+      "score": 0.9931,
+      "top_features": [
+        {
+          "feature": "ids_alerts",
+          "value": 1.0,
+          "shap": 0.3994
+        },
+        {
+          "feature": "web_distinct_object_ids",
+          "value": 15.0,
+          "shap": 0.1151
+        },
+        {
+          "feature": "web_payload_hits",
+          "value": 13.0,
+          "shap": 0.0778
+        },
+        {
+          "feature": "unusual_port_conns",
+          "value": 0.0,
+          "shap": -0.0267
+        },
+        {
+          "feature": "web_request_count",
+          "value": 35.0,
+          "shap": 0.0225
+        },
+        {
+          "feature": "auth_distinct_users",
+          "value": 0.0,
+          "shap": -0.0192
+        }
+      ],
+      "summary": "Web exploitation payloads. Rule evidence: 13 requests carried attack payloads (sqli, ssrf, traversal, xss) from 172.20.0.10; payloads are matched after URL-decoding, so encoding does not hide them. ML view: the score is raised mostly by IDS signature hits = 1 (+0.40), distinct object IDs requested = 15 (+0.12), requests with attack payloads = 13 (+0.08)."
+    },
+    "containment_action": "virtual_patch",
+    "containment_status": "executed",
+    "approved_by": "soc-analyst-01",
+    "attack_started_at": "2026-12-15T10:40:36Z",
+    "detected_at": "2026-12-15T10:40:56Z",
+    "contained_at": "2026-12-15T11:00:06Z",
+    "resolved_at": "2026-12-15T11:00:06Z",
+    "mttd_sec": 20,
+    "mttc_sec": 1150,
+    "mttr_sec": 1150,
+    "related_finding_ids": [
+      "05a4e0bf-aab6-4cb0-8dc8-10760da7b7d7",
+      "ecb15306-db6a-40ef-8e3b-2bacb9c79edc"
+    ],
+    "poc_retests": [
+      {
+        "poc_id": "fec12cf9-cea2-45b7-bfaa-03b9aaf9a0d8",
+        "finding_id": "05a4e0bf-aab6-4cb0-8dc8-10760da7b7d7",
+        "result": "patched",
+        "control_check": "passed",
+        "retested_at": "2026-12-18T17:02:43Z"
+      },
+      {
+        "poc_id": "9bc5166f-e03b-4ecb-834f-f655580ce582",
+        "finding_id": "ecb15306-db6a-40ef-8e3b-2bacb9c79edc",
+        "result": "patched",
+        "control_check": "passed",
+        "retested_at": "2026-12-18T17:02:43Z"
+      }
+    ]
+  },
+  {
+    "schema_version": "1.0",
+    "incident_id": "674d3b3f-d5ea-4b8b-af89-fb7fea4fddba",
+    "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+    "asset_id": "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01",
+    "revision": 1,
+    "alert_ids": [
+      "f704c4f9-bdc1-4ed5-a517-32758453485d"
+    ],
+    "mitre_ids": [
+      "T1558.003"
+    ],
+    "xai_explanation": {
+      "model": "blue-rf-1.0",
+      "score": 0.95,
+      "top_features": [
+        {
+          "feature": "kerb_weak_tgs",
+          "value": 6.0,
+          "shap": 0.1902
+        },
+        {
+          "feature": "kerb_distinct_spns",
+          "value": 6.0,
+          "shap": 0.181
+        },
+        {
+          "feature": "dns_query_count",
+          "value": 18.0,
+          "shap": 0.0877
+        },
+        {
+          "feature": "web_request_count",
+          "value": 0.0,
+          "shap": 0.0395
+        },
+        {
+          "feature": "unusual_port_conns",
+          "value": 0.0,
+          "shap": -0.0323
+        },
+        {
+          "feature": "dns_mean_entropy",
+          "value": 2.5393,
+          "shap": -0.0288
+        }
+      ],
+      "summary": "Kerberoasting. Rule evidence: account 'm.saleh' requested 6 service tickets with weak encryption (0x17); RC4 service tickets can be cracked offline (T1558.003). ML view: the score is raised mostly by RC4 service tickets = 6 (+0.19), distinct service accounts (SPNs) = 6 (+0.18), DNS queries = 18 (+0.09)."
+    },
+    "containment_action": "disable_user",
+    "containment_status": "pending_approval",
+    "approved_by": null,
+    "attack_started_at": "2026-12-15T10:20:46Z",
+    "detected_at": "2026-12-15T10:21:01Z",
+    "contained_at": null,
+    "resolved_at": null,
+    "mttd_sec": 15,
+    "mttc_sec": null,
+    "mttr_sec": null,
+    "related_finding_ids": [],
+    "poc_retests": []
+  },
+  {
+    "schema_version": "1.0",
+    "incident_id": "e2a6488c-fec1-456a-9887-669cd3e3d03d",
+    "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+    "asset_id": "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01",
+    "revision": 3,
+    "alert_ids": [
+      "427dd430-e9d3-4c46-b7bd-85aa406ab0a1"
+    ],
+    "mitre_ids": [
+      "T1110.003"
+    ],
+    "xai_explanation": {
+      "model": "blue-rf-1.0",
+      "score": 0.95,
+      "top_features": [
+        {
+          "feature": "auth_distinct_users",
+          "value": 22.0,
+          "shap": 0.2248
+        },
+        {
+          "feature": "auth_fail_count",
+          "value": 22.0,
+          "shap": 0.1994
+        },
+        {
+          "feature": "web_request_count",
+          "value": 0.0,
+          "shap": 0.045
+        },
+        {
+          "feature": "unusual_port_conns",
+          "value": 0.0,
+          "shap": -0.0364
+        },
+        {
+          "feature": "dns_mean_entropy",
+          "value": 1.8814,
+          "shap": -0.0295
+        },
+        {
+          "feature": "dns_query_count",
+          "value": 7.0,
+          "shap": -0.0216
+        }
+      ],
+      "summary": "Password spraying. Rule evidence: 22 distinct accounts failed from 172.22.0.71 within 600s; each of them at most 3 time(s) (spraying, not brute force); stage 2: successful logon as 'sherif.c' from the same source after the spray. ML view: the score is raised mostly by distinct accounts failing = 22 (+0.22), failed logons = 22 (+0.20)."
+    },
+    "containment_action": "isolate_host",
+    "containment_status": "executed",
+    "approved_by": "soc-analyst-01",
+    "attack_started_at": "2026-12-15T10:10:49Z",
+    "detected_at": "2026-12-15T10:11:17Z",
+    "contained_at": "2026-12-15T11:00:06Z",
+    "resolved_at": "2026-12-15T11:00:06Z",
+    "mttd_sec": 28,
+    "mttc_sec": 2929,
+    "mttr_sec": 2929,
+    "related_finding_ids": [],
+    "poc_retests": []
+  }
+]

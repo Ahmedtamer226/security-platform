@@ -1,0 +1,5 @@
+-c requirements.lock
+pytest>=8,<9
+pytest-cov>=5,<7
+ruff>=0.6,<1
+jsonschema>=4.18,<5          # contract test against shared/contracts/schemas

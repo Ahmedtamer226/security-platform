@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0",
+  "description": "AI models used by the Red-Blue-GRC platform, registered for ISO/IEC 42001 and Egypt PDPL review. applicable_requirements are filled by the reviewer from indexed documents; GRC does not invent clause numbers.",
+  "models": [
+    {
+      "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e01",
+      "name": "Red agent planner",
+      "version": "qwen2.5:3b-instruct-q4_K_M",
+      "team": "red",
+      "purpose": "Plans attack steps, adapts payloads to the observed sink and explains findings for the authorized lab exercise. It never decides that a vulnerability exists: the deterministic verification engine does.",
+      "owner": "Ahmed (Red Team)",
+      "input_data_categories": [
+        "synthetic lab HTTP responses (truncated near the sink)",
+        "attack surface map",
+        "asset profiles from API-01"
+      ],
+      "data_retention": "Per-run memory only; run artifacts kept in the red-runs volume for the exercise and deleted after the report",
+      "processing_location": "Local Ollama container on the core network (no external LLM API)",
+      "risks": [
+        "prompt injection from target responses",
+        "hallucinated vulnerabilities",
+        "scope escape to non-lab hosts",
+        "unsafe payload generation"
+      ],
+      "prompt_injection_controls": [
+        "target content passed as data with truncation",
+        "deterministic verification gate before export",
+        "structured JSON output"
+      ],
+      "security_controls": [
+        "hard-coded scope allowlist with resolved-IP checks",
+        "rate limiting and step budget",
+        "secrets redacted from prompts and logs"
+      ],
+      "evaluation_results": [],
+      "applicable_requirements": []
+    },
+    {
+      "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e02",
+      "name": "Blue behavioural anomaly detector",
+      "version": "Isolation Forest (to be confirmed by Youssef)",
+      "team": "blue",
+      "purpose": "Scores normalised security events for anomalous behaviour (auth bursts, DNS entropy, lateral movement) and explains alerts with SHAP feature contributions.",
+      "owner": "Youssef (Blue Team)",
+      "input_data_categories": [
+        "synthetic normalised log events",
+        "derived behavioural features"
+      ],
+      "data_retention": "Training set and model artifact kept for the course; raw events follow the lab log retention",
+      "processing_location": "Blue container on the core network",
+      "risks": [
+        "false negatives on unseen variants",
+        "false containment from false positives",
+        "feature leakage of exercise IDs"
+      ],
+      "prompt_injection_controls": [
+        "not an LLM: no prompt surface"
+      ],
+      "security_controls": [
+        "exercise_run_id stripped before feature extraction",
+        "human approval before containment on tier 1-2 assets",
+        "protected-infrastructure allowlist"
+      ],
+      "evaluation_results": [],
+      "applicable_requirements": []
+    },
+    {
+      "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e03",
+      "name": "Blue incident triage assistant",
+      "version": "qwen2.5:3b-instruct-q4_K_M",
+      "team": "blue",
+      "purpose": "Writes short analyst incident briefs from the alert, MITRE context and asset criticality. It explains; it does not decide containment.",
+      "owner": "Youssef (Blue Team)",
+      "input_data_categories": [
+        "alert details",
+        "MITRE ATT&CK descriptions",
+        "asset criticality from API-01"
+      ],
+      "data_retention": "Briefs stored with the incident for the exercise",
+      "processing_location": "Local Ollama container on the core network (no external LLM API)",
+      "risks": [
+        "prompt injection via attacker-controlled log fields",
+        "misleading briefs"
+      ],
+      "prompt_injection_controls": [
+        "log fields passed as data",
+        "structured JSON output",
+        "no tools or containment authority"
+      ],
+      "security_controls": [
+        "containment decided by rules and humans, not the LLM"
+      ],
+      "evaluation_results": [],
+      "applicable_requirements": []
+    },
+    {
+      "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e04",
+      "name": "GRC regulatory assistant",
+      "version": "qwen2.5:3b-instruct-q4_K_M + nomic-embed-text:v1.5",
+      "team": "grc",
+      "purpose": "Explains indexed regulatory text with citations and drafts policy/standard/SOP documents for human review. It cannot approve, change records or compute risk.",
+      "owner": "Hamo (GRC)",
+      "input_data_categories": [
+        "uploaded regulatory documents",
+        "user questions (not stored, only hashed in audit)"
+      ],
+      "data_retention": "Document chunks and embeddings kept until the document is deleted; answers are not stored",
+      "processing_location": "Local Ollama container and ChromaDB volume on the core network (no external LLM API)",
+      "risks": [
+        "prompt injection inside uploaded documents",
+        "unsupported or invented legal claims",
+        "access to restricted documents"
+      ],
+      "prompt_injection_controls": [
+        "retrieved text sanitised and wrapped as untrusted sources",
+        "citations validated against supplied sources",
+        "no answer when no evidence is retrieved"
+      ],
+      "security_controls": [
+        "role-based document access applied inside retrieval",
+        "PDF validation rejects active content",
+        "LLM has no tools and no approval authority"
+      ],
+      "evaluation_results": [],
+      "applicable_requirements": []
+    }
+  ]
+}

@@ -1,0 +1,265 @@
+{
+  "schema_version": "1.0",
+  "description": "Synthetic enterprise asset registry for the Red-Blue-GRC lab. No real hosts, people or data. asset_id values are stable so Red/Blue fixtures can reference them.",
+  "assets": [
+    {
+      "asset_id": "1881b415-a8dc-4d3c-845f-b78fa234d3a8",
+      "hostname": "dc01.corp.lab",
+      "ip_or_url": "10.10.0.10",
+      "asset_type": "active_directory",
+      "business_owner": "Identity Services Lead (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Windows Server domain controller: authentication for all staff accounts. Synthetic.",
+      "criticality_tier": 1,
+      "mtd_minutes": 60,
+      "rpo_minutes": 15,
+      "applicable_standards": [
+        "ISO-27001",
+        "NIST-800-53",
+        "EG-PDPL"
+      ],
+      "depends_on": [
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
+      ]
+    },
+    {
+      "asset_id": "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
+      "hostname": "db01.corp.lab",
+      "ip_or_url": "10.10.1.20",
+      "asset_type": "database_server",
+      "business_owner": "Data Platform Owner (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "PostgreSQL server holding synthetic customer and order records.",
+      "criticality_tier": 1,
+      "mtd_minutes": 60,
+      "rpo_minutes": 5,
+      "applicable_standards": [
+        "ISO-27001",
+        "PCI-DSS",
+        "GDPR",
+        "EG-PDPL",
+        "NIST-800-53"
+      ],
+      "depends_on": [
+        "b1e811ef-3611-4079-803b-dcdb35258202",
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
+      ]
+    },
+    {
+      "asset_id": "372d7ede-d108-4d42-9554-bdbb29f34445",
+      "hostname": "payments-api.corp.lab",
+      "ip_or_url": "http://payments-api.corp.lab:8080",
+      "asset_type": "rest_api",
+      "business_owner": "Payments Product Owner (synthetic)",
+      "department": "Finance",
+      "description": "Card-payment REST API (synthetic card data only).",
+      "criticality_tier": 1,
+      "mtd_minutes": 30,
+      "rpo_minutes": 0,
+      "applicable_standards": [
+        "PCI-DSS",
+        "ISO-27001",
+        "NIST-800-53"
+      ],
+      "depends_on": [
+        "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
+        "20627502-b018-4303-aeac-2eec7f33fc51"
+      ]
+    },
+    {
+      "asset_id": "20627502-b018-4303-aeac-2eec7f33fc51",
+      "hostname": "fw01.corp.lab",
+      "ip_or_url": "10.10.0.1",
+      "asset_type": "firewall",
+      "business_owner": "Network Security Lead (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Perimeter firewall (FortiGate-style) between DMZ and internal zones.",
+      "criticality_tier": 1,
+      "mtd_minutes": 30,
+      "rpo_minutes": 60,
+      "applicable_standards": [
+        "ISO-27001",
+        "PCI-DSS",
+        "NIST-800-53"
+      ],
+      "depends_on": [
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
+      ]
+    },
+    {
+      "asset_id": "fafa96fe-7dd9-4230-917e-43925ba830d2",
+      "hostname": "juice-shop.lab",
+      "ip_or_url": "http://juice-shop.lab:3000",
+      "asset_type": "web_application",
+      "business_owner": "E-commerce Manager (synthetic)",
+      "department": "Sales",
+      "description": "OWASP Juice Shop lab target: customer-facing web store.",
+      "criticality_tier": 2,
+      "mtd_minutes": 240,
+      "rpo_minutes": 60,
+      "applicable_standards": [
+        "ISO-27001",
+        "PCI-DSS",
+        "GDPR"
+      ],
+      "depends_on": [
+        "20627502-b018-4303-aeac-2eec7f33fc51"
+      ]
+    },
+    {
+      "asset_id": "1b17a560-1660-405f-81f1-4be5a0e486f4",
+      "hostname": "flask-lab.lab",
+      "ip_or_url": "http://flask-lab.lab:5000",
+      "asset_type": "rest_api",
+      "business_owner": "Digital Services Lead (synthetic)",
+      "department": "Digital Services",
+      "description": "Flask lab target: JWT-protected REST API.",
+      "criticality_tier": 2,
+      "mtd_minutes": 240,
+      "rpo_minutes": 60,
+      "applicable_standards": [
+        "ISO-27001",
+        "GDPR",
+        "EG-PDPL",
+        "NIST-800-53"
+      ],
+      "depends_on": [
+        "20627502-b018-4303-aeac-2eec7f33fc51"
+      ]
+    },
+    {
+      "asset_id": "20f097a1-a932-4db0-bec8-013c9754f57c",
+      "hostname": "flask-lab-chat.lab",
+      "ip_or_url": "http://flask-lab.lab:5000/chat",
+      "asset_type": "llm_chatbot",
+      "business_owner": "Customer Support Lead (synthetic)",
+      "department": "Customer Support",
+      "description": "LLM support chatbot with a small document store (RAG) on the Flask lab target.",
+      "criticality_tier": 2,
+      "mtd_minutes": 480,
+      "rpo_minutes": 240,
+      "applicable_standards": [
+        "ISO-42001",
+        "GDPR",
+        "EG-PDPL",
+        "ISO-27001"
+      ],
+      "depends_on": [
+        "1b17a560-1660-405f-81f1-4be5a0e486f4"
+      ]
+    },
+    {
+      "asset_id": "545e9415-e369-4d17-97cc-6b0e4ce085f5",
+      "hostname": "core-sw01.corp.lab",
+      "ip_or_url": "10.10.0.2",
+      "asset_type": "network_device",
+      "business_owner": "Network Operations (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Core switch connecting server and user VLANs.",
+      "criticality_tier": 2,
+      "mtd_minutes": 120,
+      "rpo_minutes": 1440,
+      "applicable_standards": [
+        "ISO-27001",
+        "NIST-800-53"
+      ],
+      "depends_on": []
+    },
+    {
+      "asset_id": "b1e811ef-3611-4079-803b-dcdb35258202",
+      "hostname": "app01.corp.lab",
+      "ip_or_url": "10.10.1.30",
+      "asset_type": "linux_server",
+      "business_owner": "Platform Engineering (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Ubuntu application server hosting internal services.",
+      "criticality_tier": 2,
+      "mtd_minutes": 240,
+      "rpo_minutes": 60,
+      "applicable_standards": [
+        "ISO-27001",
+        "NIST-800-53"
+      ],
+      "depends_on": [
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
+      ]
+    },
+    {
+      "asset_id": "d821920d-536c-4207-bc16-0fced227ed57",
+      "hostname": "intranet.corp.lab",
+      "ip_or_url": "http://intranet.corp.lab",
+      "asset_type": "web_application",
+      "business_owner": "Internal Comms Manager (synthetic)",
+      "department": "Human Resources",
+      "description": "Staff intranet portal.",
+      "criticality_tier": 3,
+      "mtd_minutes": 1440,
+      "rpo_minutes": 720,
+      "applicable_standards": [
+        "ISO-27001",
+        "GDPR"
+      ],
+      "depends_on": [
+        "b1e811ef-3611-4079-803b-dcdb35258202",
+        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
+      ]
+    },
+    {
+      "asset_id": "804c18bd-5c48-41ab-9531-4c7fcd1843fd",
+      "hostname": "hr-app.corp.lab",
+      "ip_or_url": "http://hr-app.corp.lab:8081",
+      "asset_type": "web_application",
+      "business_owner": "HR Systems Owner (synthetic)",
+      "department": "Human Resources",
+      "description": "HR self-service app with synthetic employee records.",
+      "criticality_tier": 3,
+      "mtd_minutes": 1440,
+      "rpo_minutes": 240,
+      "applicable_standards": [
+        "ISO-27001",
+        "GDPR",
+        "EG-PDPL"
+      ],
+      "depends_on": [
+        "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
+        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
+      ]
+    },
+    {
+      "asset_id": "521b2a61-a5b6-436d-85c6-f5a0d1763638",
+      "hostname": "wiki.corp.lab",
+      "ip_or_url": "http://wiki.corp.lab",
+      "asset_type": "web_application",
+      "business_owner": "Engineering Manager (synthetic)",
+      "department": "Engineering",
+      "description": "Internal documentation wiki.",
+      "criticality_tier": 4,
+      "mtd_minutes": 4320,
+      "rpo_minutes": 1440,
+      "applicable_standards": [
+        "ISO-27001"
+      ],
+      "depends_on": [
+        "b1e811ef-3611-4079-803b-dcdb35258202"
+      ]
+    },
+    {
+      "asset_id": "9df2b3cb-a406-4353-9c19-0baa1b3ba515",
+      "hostname": "print01.corp.lab",
+      "ip_or_url": "10.10.2.40",
+      "asset_type": "windows_server",
+      "business_owner": "Office IT Support (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Windows print server for the office floor.",
+      "criticality_tier": 4,
+      "mtd_minutes": 4320,
+      "rpo_minutes": 10080,
+      "applicable_standards": [
+        "ISO-27001"
+      ],
+      "depends_on": [
+        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
+      ]
+    }
+  ]
+}

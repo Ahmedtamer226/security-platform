@@ -1,0 +1,83 @@
+[
+  {
+    "asset_id": "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01",
+    "hostname": "dc01",
+    "ip_or_url": "172.22.0.40",
+    "criticality_tier": 1,
+    "mtd_minutes": 60,
+    "rpo_minutes": 15,
+    "applicable_standards": ["ISO-27001", "NIST-800-53"]
+  },
+  {
+    "asset_id": "4c7d2e90-8f13-4b6a-a0d5-7e9b1c3f5a02",
+    "hostname": "fw-edge",
+    "ip_or_url": "172.22.0.1",
+    "criticality_tier": 1,
+    "mtd_minutes": 30,
+    "rpo_minutes": 60,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  },
+  {
+    "asset_id": "d8162aaf-6c70-42ed-8e96-7ffa40104d0e",
+    "hostname": "juice-shop.lab",
+    "ip_or_url": "http://juice-shop.lab:3000",
+    "criticality_tier": 2,
+    "mtd_minutes": 240,
+    "rpo_minutes": 60,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  },
+  {
+    "asset_id": "31e37c5f-5e9f-44e7-a337-0be9271ea6f0",
+    "hostname": "flask-lab.lab",
+    "ip_or_url": "http://flask-lab.lab:5000",
+    "criticality_tier": 1,
+    "mtd_minutes": 60,
+    "rpo_minutes": 15,
+    "applicable_standards": ["ISO-27001", "GDPR", "PCI-DSS"]
+  },
+  {
+    "asset_id": "9e2b6d14-5a7c-4f08-b3e1-8d4c2a6f9b03",
+    "hostname": "web01",
+    "ip_or_url": "172.22.0.51",
+    "criticality_tier": 3,
+    "mtd_minutes": 480,
+    "rpo_minutes": 240,
+    "applicable_standards": ["ISO-27001"]
+  },
+  {
+    "asset_id": "2f8a4c6e-1d3b-4e59-8a7f-6b0c9d2e4f04",
+    "hostname": "ws-hr-07",
+    "ip_or_url": "172.22.0.71",
+    "criticality_tier": 4,
+    "mtd_minutes": 1440,
+    "rpo_minutes": 1440,
+    "applicable_standards": ["ISO-27001", "EG-PDPL"]
+  },
+  {
+    "asset_id": "7b3e5f81-9c2d-4a6e-b1f0-3d8a6c4e2b05",
+    "hostname": "ws-fin-02",
+    "ip_or_url": "172.22.0.72",
+    "criticality_tier": 3,
+    "mtd_minutes": 720,
+    "rpo_minutes": 480,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  },
+  {
+    "asset_id": "c5d9a2b7-4e1f-4c83-9a6d-0f2b8e5c7d06",
+    "hostname": "ws-it-01",
+    "ip_or_url": "172.22.0.73",
+    "criticality_tier": 3,
+    "mtd_minutes": 720,
+    "rpo_minutes": 480,
+    "applicable_standards": ["ISO-27001"]
+  },
+  {
+    "asset_id": "e1a7c3d5-6b8f-4d2a-9c0e-5f7b9d1a3c07",
+    "hostname": "ws-ops-04",
+    "ip_or_url": "172.22.0.74",
+    "criticality_tier": 4,
+    "mtd_minutes": 1440,
+    "rpo_minutes": 1440,
+    "applicable_standards": ["ISO-27001"]
+  }
+]

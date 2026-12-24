@@ -1,0 +1,20 @@
+[
+  {
+    "asset_id": "a1b2c3d4-0000-4000-8000-000000000011",
+    "hostname": "flask-lab.lab",
+    "ip_or_url": "http://flask-lab.lab:5000",
+    "criticality_tier": 2,
+    "mtd_minutes": 240,
+    "rpo_minutes": 60,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  },
+  {
+    "asset_id": "a1b2c3d4-0000-4000-8000-000000000012",
+    "hostname": "juice-shop.lab",
+    "ip_or_url": "http://juice-shop.lab:3000",
+    "criticality_tier": 2,
+    "mtd_minutes": 240,
+    "rpo_minutes": 60,
+    "applicable_standards": ["ISO-27001", "PCI-DSS"]
+  }
+]

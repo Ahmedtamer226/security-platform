@@ -1,0 +1,106 @@
+# Red's services on the shared networks the root docker-compose.yml defines (STD s.8):
+#
+#   red            the Red API + engines + Playwright verifier   core + lab (172.20.0.10)
+#   lab-flask      the deliberately vulnerable app               lab-backend only
+#   lab-juiceshop  OWASP Juice Shop (pinned)                     lab-backend only
+#   oob            the OOB listener (oob-listener.lab:8080)      lab (172.20.0.30) + lab-backend
+#
+# Lab targets are reachable only through Youssef's lab proxy (lab/proxy/nginx.conf expects
+# upstreams named exactly ``lab-flask:5000`` and ``lab-juiceshop:3000``): they sit on the
+# internal lab-backend network, which Red never joins. Red reaches them as
+# ``flask-lab.lab:5000`` / ``juice-shop.lab:3000``, names that resolve to the proxy on the
+# internal lab network (aliases added to the proxy below). Neither lab network has a route
+# out, and only ``red`` publishes a port, on the loopback.
+#
+# Run everything from the repository root with the root file (it includes this one):
+#   docker compose --profile integrated up --build
+# For a Red-only run with no proxy and no Blue, use red/lab/docker-compose.yml instead
+# (ports published straight to 127.0.0.1); don't run both, they both claim 172.20.0.0/16.
+#
+# Build contexts are relative to the repository root (the root file includes this one with
+# project_directory set to the root, and a plain -f stack resolves against the first file).
+name: secplat
+
+services:
+  red:
+    build: {context: ., dockerfile: red/Dockerfile}
+    environment:
+      MODE: ${MODE:-standalone}
+      TZ: UTC
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      GRC_BASE_URL: ${GRC_BASE_URL:-http://grc:8000}
+      RED_SERVICE_TOKEN: ${RED_SERVICE_TOKEN:-}
+      # The operator token callers must send as X-Service-Token (required when set; integrated
+      # mode refuses to start without it).
+      ADMIN_SERVICE_TOKEN: ${ADMIN_SERVICE_TOKEN:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      EXERCISE_RUN_ID: ${EXERCISE_RUN_ID:-66f67171-8704-4437-9b92-de4f9b4715af}
+      LAB_OOB_URL: http://oob-listener.lab:8080
+      RED_LAB_SERVICES: juice-shop=juice-shop.lab:3000,flask-lab=flask-lab.lab:5000,oob-listener=oob-listener.lab:8080
+      # Browser consoles allowed to call the API: the frontend container and the dev server.
+      RED_CORS_ORIGINS: ${RED_CORS_ORIGINS:-http://127.0.0.1:8090,http://localhost:8090,http://127.0.0.1:5173,http://localhost:5173}
+    ports: ["127.0.0.1:8002:8000"]
+    volumes:
+      - red-runs:/app/red/runs
+    networks:
+      core: {}
+      lab: {ipv4_address: 172.20.0.10}
+    restart: unless-stopped
+
+  lab-flask:
+    build:
+      context: red/lab
+      dockerfile: Dockerfile
+    profiles: ["integrated"]
+    command: ["python", "vulnapp/app.py"]
+    environment:
+      PORT: "5000"
+      OOB_ALLOW: "oob-listener.lab,127.0.0.1"
+    networks:
+      lab-backend:
+        aliases:
+          - lab-flask
+    restart: "no"
+    # No ports: published -- the lab proxy is the only way in.
+
+  lab-juiceshop:
+    # Pinned (STD s.12): v20.5.0 by tag and digest.
+    image: bkimminich/juice-shop:v20.5.0@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09
+    profiles: ["integrated"]
+    networks:
+      lab-backend:
+        aliases:
+          - lab-juiceshop
+    restart: "no"
+    # No ports: published -- the lab proxy is the only way in.
+
+  oob:
+    build:
+      context: red/lab
+      dockerfile: Dockerfile
+    profiles: ["integrated"]
+    command: ["python", "oob/listener.py"]
+    environment:
+      PORT: "8080"
+    networks:
+      lab:
+        ipv4_address: 172.20.0.30
+        aliases:
+          - oob-listener.lab
+      lab-backend:
+        aliases:
+          - oob-listener.lab
+    restart: "no"
+
+  # Youssef's proxy (blue/docker-compose.blue.yml) is the lab's front door: the lab hostnames
+  # in red/config/scope.yaml must resolve to it (STD s.8). Only aliases are added here.
+  lab-proxy:
+    networks:
+      lab:
+        aliases:
+          - juice-shop.lab
+          - flask-lab.lab
+
+volumes:
+  red-runs: {}

@@ -186,7 +186,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PORT", "8099"))
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)  # noqa: S104 - lab, bound by Docker to loopback
+    # 0.0.0.0 inside the container (Docker binds it to loopback); run directly on a host,
+    # set HOST=127.0.0.1 so the vulnerable app is never reachable from the network.
+    host = os.environ.get("HOST", "0.0.0.0")  # noqa: S104 - see above
+    server = ThreadingHTTPServer((host, port), Handler)
     print(f"vuln-lab listening on :{port} (oob allow={OOB_ALLOW})", flush=True)
     try:
         server.serve_forever()

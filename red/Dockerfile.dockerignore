@@ -1,0 +1,20 @@
+# Used only by red/Dockerfile (BuildKit reads <Dockerfile>.dockerignore), so Blue's build of
+# the same repo-root context is unaffected. Keeps local state and caches out of the image.
+.git
+**/.venv*
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+red/runs
+red/_avast_
+red/tests
+blue/state
+blue/models
+frontend
+ui
+docs
+.claude
+.env
+.env.*

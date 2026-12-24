@@ -1,0 +1,15 @@
+{
+  "_comment": "The compose stack's config (frontend/Dockerfile). Every service is published on its STD s.8 loopback port in both modes; mode auto picks integrated when GRC /health answers.",
+  "mode": "auto",
+  "standalone": {
+    "red": "http://127.0.0.1:8002",
+    "blue": "http://127.0.0.1:8003",
+    "grc": "http://127.0.0.1:8001"
+  },
+  "integrated": {
+    "red": "http://127.0.0.1:8002",
+    "blue": "http://127.0.0.1:8003",
+    "grc": "http://127.0.0.1:8001"
+  },
+  "pollSeconds": 15
+}

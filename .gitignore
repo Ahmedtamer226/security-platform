@@ -33,3 +33,7 @@ Thumbs.db
 .venv*/
 _avast_/
 docs/reference/
+
+# Blue runtime state (models + incident/state stores), not source
+blue/models/
+blue/state/

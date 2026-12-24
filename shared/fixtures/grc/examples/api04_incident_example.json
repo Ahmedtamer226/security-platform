@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "incident_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+  "asset_id": "fafa96fe-7dd9-4230-917e-43925ba830d2",
+  "revision": 1,
+  "alert_ids": [
+    "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+  ],
+  "mitre_ids": [
+    "T1059.007"
+  ],
+  "xai_explanation": {
+    "model": "rules+isolation_forest",
+    "score": 0.91,
+    "top_features": [
+      "script_tag_in_query",
+      "rare_user_agent"
+    ],
+    "summary": "Script payload in search parameter matched XSS rule."
+  },
+  "containment_action": "virtual_patch",
+  "containment_status": "executed",
+  "approved_by": "analyst-001",
+  "attack_started_at": "2026-12-14T09:00:00Z",
+  "detected_at": "2026-12-14T09:01:30Z",
+  "contained_at": "2026-12-14T09:05:00Z",
+  "resolved_at": "2026-12-14T09:20:00Z",
+  "mttd_sec": 90,
+  "mttc_sec": 210,
+  "mttr_sec": 1110,
+  "related_finding_ids": [
+    "05a4e0bf-aab6-4cb0-8dc8-10760da7b7d7"
+  ],
+  "poc_retests": [
+    {
+      "poc_id": "fec12cf9-cea2-45b7-bfaa-03b9aaf9a0d8",
+      "finding_id": "05a4e0bf-aab6-4cb0-8dc8-10760da7b7d7",
+      "result": "patched",
+      "control_check": "passed",
+      "retested_at": "2026-12-14T09:06:00Z"
+    }
+  ]
+}

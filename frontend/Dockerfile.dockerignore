@@ -1,0 +1,9 @@
+# Used only by frontend/Dockerfile (repo-root context). Only these paths are sent.
+*
+!frontend/
+!shared/fixtures/
+!blue/src/blue_team/triage/mitre_kb.json
+frontend/node_modules
+frontend/dist
+frontend/coverage
+frontend/*.tsbuildinfo

@@ -1,0 +1,5 @@
+type=SYSCALL msg=audit(1797331831.000:56123): arch=c000003e success=yes node=web01 uid=33 auid_name="www-data" comm="crontab" exe="/usr/bin/crontab"  key="cron_persist"
+type=SYSCALL msg=audit(1797331836.000:48489): arch=c000003e success=yes node=web01 uid=33 auid_name="www-data" comm="tee" exe="/usr/bin/tee"  key="systemd_persist"
+type=SYSCALL msg=audit(1797331851.000:90465): arch=c000003e success=yes node=web01 uid=33 auid_name="www-data" comm="nc" exe="/usr/bin/nc" daddr=172.22.0.99 dport=4444 key="outbound_conn"
+type=SYSCALL msg=audit(1797331866.000:52951): arch=c000003e success=yes node=web01 uid=33 auid_name="www-data" comm="nc" exe="/usr/bin/nc" daddr=172.22.0.99 dport=4444 key="outbound_conn"
+type=SYSCALL msg=audit(1797331881.000:26962): arch=c000003e success=yes node=web01 uid=33 auid_name="www-data" comm="nc" exe="/usr/bin/nc" daddr=172.22.0.99 dport=4444 key="outbound_conn"
