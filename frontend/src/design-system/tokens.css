@@ -1,0 +1,87 @@
+/* Design tokens: the only place colours, spacing and type are defined. */
+:root {
+  /* surfaces */
+  --bg: #060a14;
+  --bg-glow: #0f1f47;
+  --side: #08101f;
+  --surface-1: #0c1426;
+  --surface-2: #101a30;
+  --surface-3: #16213b;
+  --line: #1c2945;
+  --line-soft: #141f36;
+
+  /* text */
+  --ink: #eef2fb;
+  --ink-2: #a3afc8;
+  --ink-3: #66748f;
+
+  /* identities */
+  --red: #f0444f;
+  --red-soft: rgba(240, 68, 79, 0.14);
+  --blue: #3b82f6;
+  --blue-soft: rgba(59, 130, 246, 0.14);
+  --purple: #a259f7;
+  --purple-soft: rgba(162, 89, 247, 0.14);
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.13);
+  --amber: #f5b423;
+  --amber-soft: rgba(245, 180, 35, 0.13);
+  --orange: #f97316;
+  --cyan: #22b8cf;
+  --slate: #6b7a99;
+  --slate-soft: rgba(107, 122, 153, 0.15);
+
+  /* severity scale */
+  --sev-critical: #f0444f;
+  --sev-high: #f97316;
+  --sev-medium: #f5b423;
+  --sev-low: #3b82f6;
+  --sev-info: #6b7a99;
+
+  /* status */
+  --ok: var(--green);
+  --warn: var(--amber);
+  --bad: var(--red);
+  --info: var(--blue);
+
+  /* active workspace accent (set per workspace on <main data-ws>) */
+  --accent: var(--blue);
+  --accent-soft: var(--blue-soft);
+
+  /* shape */
+  --r-lg: 14px;
+  --r-md: 10px;
+  --r-sm: 7px;
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.015), 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+
+  /* spacing scale */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* type */
+  --font: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-lg: 16px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+
+  --sidebar-w: 252px;
+  --sidebar-w-collapsed: 72px;
+  --topbar-h: 64px;
+
+  color-scheme: dark;
+}
+
+[data-ws="red"] { --accent: var(--red); --accent-soft: var(--red-soft); }
+[data-ws="blue"] { --accent: var(--blue); --accent-soft: var(--blue-soft); }
+[data-ws="grc"] { --accent: var(--purple); --accent-soft: var(--purple-soft); }
+[data-ws="admin"] { --accent: var(--green); --accent-soft: var(--green-soft); }
+[data-ws="dashboard"] { --accent: var(--blue); --accent-soft: var(--blue-soft); }

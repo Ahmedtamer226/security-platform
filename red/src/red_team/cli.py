@@ -23,7 +23,8 @@ Usage::
 Run mode and settings come from the environment, exactly as the services read
 them (STD s.8): ``MODE`` (``standalone`` | ``integrated``, required, no default),
 then ``FIXTURES_DIR`` + ``EXERCISE_RUN_ID`` (standalone) or ``GRC_BASE_URL`` +
-``RED_SERVICE_TOKEN`` (integrated). ``LOG_LEVEL`` sets the log level.
+``RED_SERVICE_TOKEN`` (integrated). ``LOG_LEVEL`` sets the log level. ``OLLAMA_BASE_URL``
+(optional) is where the advisory planner reaches Ollama; unset, it uses the planner default.
 
 Where the exercise comes from: standalone runs the fixture exercise; integrated
 reads the one active exercise from GRC (EX-01, ``GET /exercises/active``) and
@@ -71,7 +72,7 @@ import os
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from secrets import token_hex
@@ -399,10 +400,21 @@ def campaign_exit_code(results: Sequence[CampaignResult]) -> int:
     return EXIT_OK
 
 
-def _build_planner(output_dir: Path, *, enabled: bool) -> AttackPlanner:
-    """The advisory planner, writing one JSON line per call to the usage log (A-03)."""
+def _build_planner(
+    output_dir: Path, *, enabled: bool, base_url: str | None = None, model: str | None = None
+) -> AttackPlanner:
+    """The advisory planner, writing one JSON line per call to the usage log (A-03).
+
+    ``base_url`` / ``model`` are ``OLLAMA_BASE_URL`` / ``OLLAMA_CHAT_MODEL`` (STD s.8) when
+    set; otherwise the planner defaults. Either way the planner stays advisory-only.
+    """
+    settings = OllamaSettings(enabled=enabled)
+    if base_url:
+        settings = replace(settings, base_url=base_url.rstrip("/"))
+    if model and model.strip():
+        settings = replace(settings, model=model.strip())
     return AttackPlanner(
-        OllamaSettings(enabled=enabled),
+        settings,
         usage_log=output_dir / "llm-usage" / "red.jsonl",
         clock=time.monotonic,
         now=lambda: datetime.now(UTC),
@@ -428,12 +440,15 @@ def _live_runner_factory(
     secrets: SecretStore,
     exercise_run_id: str,
     kit: ProbeKit | None,
+    oob_url: str = LAB_OOB_URL,
 ) -> RunnerFactory:
     """--live: build a per-asset live runner that drives the engines against the real lab.
 
     Each asset's ``run_one`` is pinned to that asset's recon'd ports via
     :func:`~red_team.live_runner.build_live_runner`, planning with the same ``kit`` the
     campaign uses so the seeded endpoints match; the submit half is composed by ``main``.
+    ``oob_url`` is the lab OOB listener: the loopback one by default, ``LAB_OOB_URL``
+    (``http://oob-listener.lab:8080``) inside the compose stack.
     """
     asms = {t.asset_id: t.asm for t in targets}
 
@@ -445,7 +460,7 @@ def _live_runner_factory(
             secrets=secrets,
             exercise_run_id=exercise_run_id,
             kit=kit,
-            oob_listener=LiveOobListener(LAB_OOB_URL),  # lab-only: confirm blind-SSRF callbacks
+            oob_listener=LiveOobListener(oob_url),  # lab-only: confirm blind-SSRF callbacks
         )
         return run_one, lambda _data: None  # submit is replaced by main's submit_for
 
@@ -506,7 +521,12 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
         secrets = SecretStore()
         queue = FindingQueue(args.output / QUEUE_DIR)
         audit = AuditLog(args.output / AUDIT_FILE, actor=args.actor)
-        planner = _build_planner(args.output, enabled=not args.no_llm)
+        planner = _build_planner(
+            args.output,
+            enabled=not args.no_llm,
+            base_url=environ.get("OLLAMA_BASE_URL"),
+            model=environ.get("OLLAMA_CHAT_MODEL"),
+        )
 
         # 3. resolve the exercise (fixture / EX-01) and build the per-asset submit
         if isinstance(settings, IntegratedSettings):
@@ -537,7 +557,12 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
                     "approved), or inject run_one via main() for an offline test."
                 )
             runner_factory = _live_runner_factory(
-                targets, scope=scope, secrets=secrets, exercise_run_id=exercise_run_id, kit=kit
+                targets,
+                scope=scope,
+                secrets=secrets,
+                exercise_run_id=exercise_run_id,
+                kit=kit,
+                oob_url=environ.get("LAB_OOB_URL") or LAB_OOB_URL,
             )
 
         def runner_for(asset_id: str) -> tuple[RunOne, Submit]:

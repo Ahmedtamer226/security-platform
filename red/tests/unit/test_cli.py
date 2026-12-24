@@ -485,3 +485,56 @@ def test_main_maps_runner_exceptions(tmp_path, guard, correlation):
     assert run(OSError("disk")) == EXIT_IO
     assert run(RuntimeError("boom")) == EXIT_INTERNAL
     assert run(KeyboardInterrupt()) == EXIT_INTERRUPTED
+
+
+# --- compose settings: the planner model and the lab OOB listener come from the environment ----
+
+
+def test_planner_model_and_url_come_from_the_environment(tmp_path) -> None:  # noqa: ANN001
+    from red_team.cli import _build_planner
+    from red_team.orchestrator.planner import DEFAULT_BASE_URL, DEFAULT_MODEL
+
+    default = _build_planner(tmp_path, enabled=True)
+    assert default._settings.model == DEFAULT_MODEL
+    assert default._settings.base_url == DEFAULT_BASE_URL
+    set_ = _build_planner(
+        tmp_path,
+        enabled=False,
+        base_url="http://ollama:11434/",
+        model=" qwen2.5:3b-instruct-q4_K_M ",
+    )
+    assert set_._settings.model == "qwen2.5:3b-instruct-q4_K_M"
+    assert set_._settings.base_url == "http://ollama:11434"
+    assert set_._settings.enabled is False  # still advisory and still switchable off
+
+
+def test_live_runner_factory_uses_the_given_oob_listener(monkeypatch: pytest.MonkeyPatch) -> None:
+    from red_team import cli as cli_mod
+
+    seen: list[str] = []
+
+    class _Oob:
+        def __init__(self, base_url: str) -> None:
+            seen.append(base_url)
+
+    monkeypatch.setattr(cli_mod, "LiveOobListener", _Oob)
+    monkeypatch.setattr(cli_mod, "build_live_runner", lambda *_a, **_k: object())
+
+    class _Target:
+        asset_id = "a"
+        asm = object()
+
+    for kwargs, want in (
+        ({}, cli_mod.LAB_OOB_URL),
+        ({"oob_url": "http://oob-listener.lab:8080"}, "http://oob-listener.lab:8080"),
+    ):
+        factory = cli_mod._live_runner_factory(
+            [_Target()],  # type: ignore[list-item]
+            scope=object(),  # type: ignore[arg-type]
+            secrets=object(),  # type: ignore[arg-type]
+            exercise_run_id="x",
+            kit=None,
+            **kwargs,
+        )
+        factory("a")
+        assert seen[-1] == want

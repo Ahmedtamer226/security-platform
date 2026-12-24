@@ -1,0 +1,15 @@
+{
+  "_comment": "Read at start-up, so no rebuild is needed. mode: auto (integrated when GRC /health answers), standalone or integrated. Integrated ports follow the Shared Technical Standards (grc 8001, red 8002, blue 8003).",
+  "mode": "auto",
+  "standalone": {
+    "red": "http://127.0.0.1:8912",
+    "blue": "http://127.0.0.1:8010",
+    "grc": "http://127.0.0.1:8001"
+  },
+  "integrated": {
+    "red": "http://127.0.0.1:8002",
+    "blue": "http://127.0.0.1:8003",
+    "grc": "http://127.0.0.1:8001"
+  },
+  "pollSeconds": 15
+}

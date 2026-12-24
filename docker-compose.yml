@@ -1,35 +1,90 @@
-# Root compose: the shared networks and volumes every service plugs into (STD s.8).
+# Root compose: the whole platform from one file (STD s.8, Team Plan Gate 0).
 #
-# This file defines the topology only -- no services of its own yet (GRC and the
-# Ollama service are not built; the Red and Blue service definitions live in their own
-# compose files and merge in by name). Bring the integrated stack up with:
+#   cp .env.example .env          # once; fill the tokens for integrated mode
+#   docker compose up --build     # with COMPOSE_PROFILES=integrated from .env: everything
 #
-#   docker compose -f docker-compose.yml -f red/docker-compose.red.yml \
-#                   -f blue/docker-compose.blue.yml --profile integrated up --build
+# Without the integrated profile only the services themselves start (red, blue, ollama,
+# frontend), on their fixtures. The Red and Blue definitions live in their teams' own files
+# and are included below; GRC joins the same way when grc/docker-compose.grc.yml lands
+# (owner Hamo): add it to the include list, nothing else changes.
 #
-# Each Red-only or Blue-only piece can still run standalone from its own compose file
-# (e.g. red/lab/docker-compose.yml), which does not use these shared networks.
+# Published on the host, loopback only:
+#   grc 127.0.0.1:8001 (not built yet) | red 127.0.0.1:8002 | blue 127.0.0.1:8003
+#   frontend 127.0.0.1:8090 (8080 is often taken on Windows hosts)
+# Never published: ollama, lab-proxy, lab-flask, lab-juiceshop, oob, blue-logsim.
+# No container mounts /var/run/docker.sock; containment goes through the lab proxy.
 name: secplat
 
+include:
+  # One merged stack, like ``-f blue/... -f red/...``: red/ adds the lab hostname aliases to
+  # Blue's lab-proxy. Paths inside both files resolve against the repository root.
+  - path:
+      - grc/docker-compose.grc.yml
+      - blue/docker-compose.blue.yml
+      - red/docker-compose.red.yml
+    project_directory: .
+
+services:
+  # The local LLM for Red's advisory planner (A-03) and Blue's triage brief. core only: the
+  # lab networks cannot reach it (STD s.8), and it is not published. Pinned (STD s.12).
+  ollama:
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      # Dev-machine-only trust anchor for model downloads (see blue/Dockerfile): the Avast
+      # root is read next to the system CAs, never instead of them.
+      SSL_CERT_DIR: /etc/ssl/certs:/extra-ca
+    volumes:
+      - ollama-models:/root/.ollama
+      - ./red/avast-root.pem:/extra-ca/avast-root.pem:ro
+    networks: [core]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # One-shot: pulls the two models of STD s.8 into the ollama-models volume (about 2.3 GB the
+  # first time; a no-op afterwards), then exits.
+  ollama-pull:
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text:v1.5}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull \"$$OLLAMA_CHAT_MODEL\" && ollama pull \"$$OLLAMA_EMBED_MODEL\""]
+    depends_on:
+      ollama: {condition: service_healthy}
+    networks: [core]
+    restart: "no"
+
+  # The unified web app. Static files only: the browser calls each service on its loopback
+  # port, so this container needs no service network of its own.
+  frontend:
+    build: {context: ., dockerfile: frontend/Dockerfile}
+    ports: ["127.0.0.1:8090:8080"]
+    restart: unless-stopped
+
 networks:
-  # Core: grc, red, blue, ollama. Not internal, so it is the only network reachable
-  # from outside this compose project (still bound to 127.0.0.1 per service).
+  # core: grc, red, blue, ollama. Not internal (model downloads), published ports loopback only.
   core:
     ipam:
       config:
         - subnet: 172.21.0.0/24
 
-  # Lab: the proxy, the lab targets (lab-juiceshop, lab-flask) and the OOB listener.
-  # internal: true -- no route out of this project, so a successful SSRF or a
-  # contained host still cannot reach anything beyond the lab (SRS M04-01, A-02).
+  # lab: Red (.10), Blue (.11), the lab proxy (.20) and the OOB listener (.30). The lab
+  # hostnames resolve to the proxy here. internal: true -- no route out of this project, so a
+  # successful SSRF or a contained host still reaches nothing beyond the lab (SRS M04-01, A-02).
   lab:
     internal: true
     ipam:
       config:
         - subnet: 172.20.0.0/16
 
-  # Lab-backend: the proxy's log/containment plumbing and Blue's log sources only.
-  # Never joined by a lab target, so a compromised target cannot reach it.
+  # lab-backend: the proxy, the lab targets (lab-juiceshop, lab-flask), the OOB listener and
+  # Blue's log sources. Red never joins it, so the targets are reachable only through the proxy.
   lab-backend:
     internal: true
     ipam:

@@ -1,0 +1,22 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "red-team-agent",
+          "version": "0.1.0"
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CWE-285",
+          "level": "warning",
+          "message": {
+            "text": "Broken access control: the Users API enumerates every account"
+          }
+        }
+      ]
+    }
+  ]
+}

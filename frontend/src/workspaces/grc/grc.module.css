@@ -1,0 +1,41 @@
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.wide { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; }
+.note { font-size: 12.5px; color: var(--ink-2); line-height: 1.55; margin: 0; }
+.banner { display: flex; gap: 12px; align-items: flex-start; border: 1px solid color-mix(in srgb, var(--purple) 40%, transparent); background: var(--purple-soft); border-radius: 12px; padding: 12px 14px; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
+.banner svg { color: var(--purple); flex-shrink: 0; margin-top: 1px; }
+.banner b { color: var(--ink); }
+.portTag { display: inline-flex; align-items: center; gap: 6px; font: 11px var(--mono); color: #c79bff; background: var(--purple-soft); border: 1px solid color-mix(in srgb, var(--purple) 35%, transparent); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.portTag i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.portTagOn i { background: var(--ok); }
+.ghostTable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ghostTable th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--ink-3); font-weight: 700; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ghostTable td { padding: 0; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.fieldLabel { font-size: 11px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.45px; }
+.fieldHint { font-size: 11.5px; color: var(--ink-3); }
+.fieldError { font-size: 11.5px; color: var(--bad); }
+.input { background: var(--surface-3); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; color: var(--ink); font: inherit; font-size: 13px; width: 100%; box-sizing: border-box; }
+.input:focus { outline: 2px solid color-mix(in srgb, var(--purple) 60%, transparent); outline-offset: 1px; }
+.inputBad { border-color: var(--bad); }
+textarea.input { min-height: 84px; resize: vertical; }
+.formRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.formFoot { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.drop { border: 1.5px dashed var(--line); border-radius: 12px; padding: 22px; text-align: center; color: var(--ink-2); font-size: 13px; cursor: pointer; display: block; }
+.drop:hover, .dropOn { border-color: var(--purple); background: var(--purple-soft); }
+.drop input { display: none; }
+.tile { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; }
+.tile h4 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.tier { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.tierNum { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; background: var(--purple-soft); color: #c79bff; }
+.chain { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.chainNode { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; }
+.chainNode h5 { margin: 0; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--ink-3); }
+.chainLive { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.chainAwait { border-style: dashed; border-color: color-mix(in srgb, var(--purple) 45%, transparent); }
+.clock { font: 800 26px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+@media (max-width: 1200px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wide { grid-template-columns: 1fr; } .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grid2, .grid3, .grid4, .chain { grid-template-columns: 1fr; } }
