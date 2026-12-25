@@ -161,6 +161,110 @@ def test_real_verified_pocs_yield_no_genuine_chain() -> None:
     assert result.findings == [] and result.verified == 0
 
 
+def _sqli_login_link() -> ChainLink:
+    """An auth-bypass *entry* weakness: a SQLi payload at the login endpoint yields a session
+    token with no valid credentials. It requires nothing and grants the session itself, so a
+    chain can open with it instead of a legitimate login (the ``chain_attack`` pattern)."""
+    return ChainLink(
+        name="sqli-login",
+        technique="sqli.auth_bypass",
+        requires=frozenset(),
+        grants=frozenset({"token"}),
+        step=LinkStep(
+            "POST",
+            f"{HOST}/rest/user/login",
+            200,
+            headers={"Content-Type": "application/json"},
+            body={"email": "' OR 1=1--", "password": "x"},
+            expected_json_path="$.authentication.token",
+            extract={"token": "$.authentication.token"},
+        ),
+        vulnerability=LEAK_VULN,
+        success=(("status", "eq", 200, None),),
+        failure=(("status", "eq", 401, None),),
+        evidence_type="state_change",
+        evidence_detail="synthetic: SQLi login returns a session token",
+    )
+
+
+def _bac_link() -> ChainLink:
+    """A broken-access-control weakness that consumes the session to read another user's data
+    (terminal: cross_account evidence, a type the PoC contract can represent)."""
+    return ChainLink(
+        name="bac-basket",
+        technique="bac.horizontal",
+        requires=frozenset({"token"}),
+        grants=frozenset({"cross_account_read"}),
+        step=LinkStep(
+            "GET",
+            f"{HOST}/rest/basket/2",
+            200,
+            headers={"Authorization": "Bearer {{cap:token}}"},
+            expected_json_path="$.data.id",
+        ),
+        vulnerability=LEAK_VULN,
+        success=(("status", "eq", 200, None),),
+        failure=(("status", "eq", 401, None),),
+        evidence_type="cross_account",
+        evidence_detail="synthetic: victim basket read with the bypassed session",
+    )
+
+
+def test_auth_bypass_entry_link_composes_a_genuine_loginless_chain() -> None:
+    # login=None, initial empty: the SQLi auth-bypass is the entry weakness (it yields the
+    # token itself); BAC consumes that token -- two interacting weaknesses, no real login.
+    spy = _Spy(_Outcome(ReplayResult.INCONCLUSIVE))
+    result = verify_chains(
+        [_sqli_login_link(), _bac_link()],
+        login=None,
+        verify_chain=spy,
+        initial=frozenset(),
+        **STAGE,
+    )
+    assert len(spy.calls) == 1
+    data = spy.calls[0].model_dump()
+    steps = data["steps"]
+    assert len(steps) == 2  # no legitimate login step: SQLi s1 + BAC s2 (depth-2 chain)
+    assert steps[0]["step_id"] == "s1"
+    assert data["auth"]["login_step"] == "s1"
+    # s2 consumes the token s1 extracted -- genuine dataflow across the two weaknesses
+    assert "{{s1.token}}" in steps[1]["headers"]["Authorization"]
+    assert data["evidence"]["type"] == "cross_account"  # terminal link supplies the evidence
+    assert result.unverified_skipped == 1  # composed and reached verify; INCONCLUSIVE != promoted
+    assert result.findings == [] and result.verified == 0
+
+
+def test_loginless_entry_links_that_do_not_interact_are_rejected() -> None:
+    # two entry links, each satisfied by the empty initial set: a concatenation, not a chain
+    other = ChainLink(
+        name="other-entry",
+        technique="other.entry",
+        requires=frozenset(),
+        grants=frozenset({"other_cap"}),
+        step=LinkStep(
+            "POST",
+            f"{HOST}/rest/other/login",
+            200,
+            headers={"Content-Type": "application/json"},
+            body={"x": "y"},
+            expected_json_path="$.authentication.token",
+            extract={"token": "$.authentication.token"},
+        ),
+        vulnerability=LEAK_VULN,
+        success=(("status", "eq", 200, None),),
+        failure=(("status", "eq", 401, None),),
+        evidence_type="state_change",
+        evidence_detail="synthetic second entry weakness",
+    )
+    spy = _Spy(_Outcome(ReplayResult.VULNERABLE))
+    result = verify_chains(
+        [_sqli_login_link(), other], login=None, verify_chain=spy, initial=frozenset(), **STAGE
+    )
+    assert spy.calls == []  # neither link consumes the other -> dataflow guard rejects it
+    assert result.concatenations_skipped >= 1
+    assert result.findings == [] and result.verified == 0
+
+
 def test_no_login_and_empty_input_are_safe_noops() -> None:
     spy = _Spy(_Outcome(ReplayResult.VULNERABLE))
     assert run_chain_stage([], login=login_spec(), verify_chain=spy, **STAGE).findings == []

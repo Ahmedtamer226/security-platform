@@ -216,3 +216,67 @@ def test_export_one_records_a_build_error_without_submitting(tmp_path) -> None:
     assert result.errors == 1 and result.posted == 0 and calls == []
     line = json.loads((tmp_path / "audit" / "red.jsonl").read_text().splitlines()[0])
     assert line["action"] == "finding.build" and line["result"] == "error"
+
+
+def test_the_campaign_feeds_engine_chain_links_into_the_chain_stage(
+    tmp_path, guard, correlation, monkeypatch
+) -> None:
+    """M03-03 wiring: an engine that emits capability-annotated ``chain_links`` (an auth-bypass
+    entry weakness that yields the session + a BAC weakness that consumes it) has them gathered
+    by the campaign, composed into one depth-2 interacting chain, and handed to the live
+    chain verifier -- the path that lets the campaign discover a genuine >=2-weakness chain."""
+    from dataclasses import dataclass
+
+    import red_team.campaign as campaign_mod
+    from red_team.models.poc import ReplayResult
+    from red_team.orchestrator.engine import EngineRun
+    from tests.unit.test_chain_stage import _bac_link, _sqli_login_link
+
+    class FakeEngine:
+        name = "fake"
+        weaknesses: list = []  # noqa: RUF012
+        chain_links = [_sqli_login_link(), _bac_link()]  # noqa: RUF012
+
+    monkeypatch.setattr(
+        campaign_mod, "_build_engines", lambda plan: [("web_session", FakeEngine())]
+    )
+
+    def run_one(_engine):
+        return EngineRun("fake", (), (), None, 0, 0, 0)
+
+    @dataclass
+    class _O:
+        result: ReplayResult
+
+    seen: list = []
+
+    def verify_chain(candidate):
+        seen.append(candidate)
+        return _O(ReplayResult.INCONCLUSIVE)  # composed + reached verify, but never promoted
+
+    h = Harness(tmp_path, guard, correlation)
+    result = run_campaign(
+        web_asm(),
+        asset_id=ASSET,
+        exercise_run_id=FIXTURE_EXERCISE_RUN_ID,
+        run_one=run_one,
+        submit=h.submit,
+        secrets=h.secrets,
+        planner=h.planner,
+        audit=h.audit,
+        kit=ProbeKit(
+            marker=MARK, control_url=f"{HOST}/rest/products", debug_paths=(), forged_tokens={}
+        ),
+        verify_chain=verify_chain,
+    )
+
+    assert len(seen) == 1  # the two engine links composed into exactly one chain
+    data = seen[0].model_dump()
+    assert len(data["steps"]) == 2  # auth-bypass s1 (no legit login) + BAC s2
+    assert data["steps"][0]["step_id"] == "s1" and data["auth"]["login_step"] == "s1"
+    assert data["evidence"]["type"] == "cross_account"  # terminal weakness's representable evidence
+    # INCONCLUSIVE outcome: nothing promoted, so no chain finding and no extra GRC POST
+    assert result.chains == 0 and result.chains_skipped >= 1
+    assert result.posted == 0
+    stage = [ln for ln in h.audit_lines() if ln["action"] == "chain.stage"]
+    assert stage and stage[0]["engine_links"] == 2

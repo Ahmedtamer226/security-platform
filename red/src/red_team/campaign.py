@@ -35,7 +35,8 @@ from red_team.orchestrator.api_mobile import (
 )
 from red_team.orchestrator.audit import AuditLog
 from red_team.orchestrator.business_logic import BusinessLogicEngine, ObjectAccessHypothesis
-from red_team.orchestrator.chain_stage import VerifyChain, run_chain_stage
+from red_team.orchestrator.chain_planner import ChainLink
+from red_team.orchestrator.chain_stage import VerifyChain, run_chain_stage, verify_chains
 from red_team.orchestrator.engine import Engine, EngineRun
 from red_team.orchestrator.hypotheses import (
     HypothesisPlan,
@@ -136,10 +137,12 @@ def run_campaign(
             n=len(plan_result.items),
         )
 
+    engine_chain_links: list[ChainLink] = []
     for family, engine in _build_engines(plan):
         run = run_one(engine)
         result.verified.extend(run.verified)
         result.weaknesses.extend(getattr(engine, "weaknesses", []))
+        engine_chain_links.extend(getattr(engine, "chain_links", []))
         _audit(
             audit,
             "engine.run",
@@ -163,6 +166,7 @@ def run_campaign(
         submit=submit,
         audit=audit,
         kit=kit,
+        engine_links=engine_chain_links,
     )
 
     _audit(
@@ -200,34 +204,62 @@ def _run_chain_stage(
     submit: Callable[[bytes], PostOutcome | None],
     audit: AuditLog | None,
     kit: ProbeKit | None,
+    engine_links: Sequence[ChainLink] = (),
 ) -> None:
-    """M03-03: compose the asset's verified PoCs into interacting weakness chains, verify each
-    through the gate, and export every promoted chain as a Finding via the same guard+submit
-    the single findings use. A no-op unless a live ``verify_chain`` is wired in."""
-    if verify_chain is None or not result.verified:
+    """M03-03: compose this asset's weaknesses into interacting chains, verify each through the
+    gate, and export every promoted chain as a Finding via the same guard+submit the single
+    findings use. A no-op unless a live ``verify_chain`` is wired in.
+
+    Two sources feed it: links the engines emit directly (``engine_links`` -- e.g. an
+    auth-bypass entry weakness that yields the session, composed from scratch with no
+    legitimate login, ``initial`` empty), and links derived from the verified single-weakness
+    PoCs (behind the legitimate login). Only a chain that replays ``vulnerable`` and promotes
+    becomes a Finding; an unverified chain never does."""
+    if verify_chain is None:
         return
-    stage = run_chain_stage(
-        result.verified,
-        asset_id=asset_id,
-        exercise_run_id=exercise_run_id,
-        login=_login_spec(asm, kit or ProbeKit()),
-        control_url=asm.target,
-        verify_chain=verify_chain,
-    )
-    result.chains = stage.verified
-    result.chains_skipped = stage.concatenations_skipped + stage.unverified_skipped
+    findings: list[Any] = []
+    verified = concatenations = unverified = 0
+    if engine_links:  # auth-bypass-style chains: the entry link yields the session itself
+        stage = verify_chains(
+            engine_links,
+            asset_id=asset_id,
+            exercise_run_id=exercise_run_id,
+            login=None,
+            control_url=asm.target,
+            verify_chain=verify_chain,
+            initial=frozenset(),
+        )
+        findings += stage.findings
+        verified += stage.verified
+        concatenations += stage.concatenations_skipped
+        unverified += stage.unverified_skipped
+    if result.verified:  # chains derived from the verified PoCs, behind the legitimate login
+        stage = run_chain_stage(
+            result.verified,
+            asset_id=asset_id,
+            exercise_run_id=exercise_run_id,
+            login=_login_spec(asm, kit or ProbeKit()),
+            control_url=asm.target,
+            verify_chain=verify_chain,
+        )
+        findings += stage.findings
+        verified += stage.verified
+        concatenations += stage.concatenations_skipped
+        unverified += stage.unverified_skipped
+    result.chains = verified
+    result.chains_skipped = concatenations + unverified
     _audit(
         audit,
         "chain.stage",
         "ok",
         exercise_run_id,
         target=asset_id,
-        verified=stage.verified,
-        concatenations=stage.concatenations_skipped,
-        unverified=stage.unverified_skipped,
-        links=stage.links_derived,
+        verified=verified,
+        concatenations=concatenations,
+        unverified=unverified,
+        engine_links=len(engine_links),
     )
-    for promoted, chain in stage.findings:
+    for promoted, chain in findings:
         _export_one(promoted, secrets, submit, audit, exercise_run_id, result, chain=chain)
 
 

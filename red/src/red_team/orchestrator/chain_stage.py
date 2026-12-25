@@ -38,6 +38,7 @@ from red_team.orchestrator.chain_planner import (
     ChainLink,
     ChainNode,
     ChainPlan,
+    ChainPlanError,
     compose_chain,
     plan_chains,
 )
@@ -106,23 +107,26 @@ def verify_chains(
     ``vulnerable`` -- or that the promotion gate refuses -- is counted and dropped, never a
     Finding (the verified-only guarantee, extended to chains)."""
     result = ChainStageResult(links_derived=len(links))
-    if not links or login is None or not control_url:
+    if not links or not control_url:
         return result
 
     goals = frozenset().union(*(link.grants for link in links))
-    all_plans = plan_chains(links, goals=goals, initial=initial)
-    for plan in all_plans:
+    for plan in plan_chains(links, goals=goals, initial=initial):
         if not has_dataflow(plan.links, initial=initial):
             result.concatenations_skipped += 1
             log.debug("chain plan rejected: concatenation of non-interacting weaknesses")
             continue
-        chained = compose_chain(
-            plan,
-            asset_id=asset_id,
-            exercise_run_id=exercise_run_id,
-            login=login,
-            control_url=control_url,
-        )
+        try:
+            chained = compose_chain(
+                plan,
+                asset_id=asset_id,
+                exercise_run_id=exercise_run_id,
+                login=login,
+                control_url=control_url,
+            )
+        except ChainPlanError:  # an unsatisfiable/login-less-without-entry plan: drop it
+            result.unverified_skipped += 1
+            continue
         outcome = verify_chain(chained.candidate)
         if outcome.result is not ReplayResult.VULNERABLE:
             result.unverified_skipped += 1

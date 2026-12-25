@@ -155,21 +155,34 @@ def compose_chain(
     *,
     asset_id: str,
     exercise_run_id: str,
-    login: LoginSpec,
+    login: LoginSpec | None,
     control_url: str,
+    entry_session_type: str = "jwt",
 ) -> ChainedCandidate:
-    """Wire the plan's links into one end-to-end PoC. The login is ``s1``; each link is the
-    next step, with its ``{{cap:name}}`` markers rewritten to point at the step that grants
-    that capability. The terminal link supplies the PoC's evidence and assertions."""
-    if len(plan.links) + 1 > MAX_STEPS:
+    """Wire the plan's links into one end-to-end PoC. Each link is a step, with its
+    ``{{cap:name}}`` markers rewritten to point at the step that grants that capability; the
+    terminal link supplies the PoC's evidence and assertions.
+
+    With a ``login`` the login is ``s1`` and the links follow from ``s2`` (``initial`` should
+    carry the login capability). With ``login=None`` the chain opens with its first link
+    instead -- an *auth-bypass weakness* that itself yields the session token (plan with
+    ``initial=frozenset()``); that first link's step must extract the session token, so the
+    chain begins with a weakness rather than a legitimate login. ``entry_session_type`` names
+    the session kind for the login-less case (the PoC ``auth`` block)."""
+    offset = 1 if login is not None else 0
+    if len(plan.links) + offset > MAX_STEPS:
         raise ChainPlanError(
-            f"chain needs {len(plan.links) + 1} steps; the PoC limit is {MAX_STEPS}"
+            f"chain needs {len(plan.links) + offset} steps; the PoC limit is {MAX_STEPS}"
         )
-    steps: list[dict[str, Any]] = [_login_step(login)]
-    source: dict[str, str] = {LOGIN_CAPABILITY: LOGIN_STEP}
+    if login is None and LOGIN_CAPABILITY not in plan.links[0].step.extract:
+        raise ChainPlanError(
+            "a login-less chain must open with a link whose step extracts the session token"
+        )
+    steps: list[dict[str, Any]] = [_login_step(login)] if login is not None else []
+    source: dict[str, str] = {LOGIN_CAPABILITY: LOGIN_STEP} if login is not None else {}
     nodes: list[ChainNode] = []
     for order, link in enumerate(plan.links, start=1):
-        step_id = f"s{order + 1}"
+        step_id = f"s{order + offset}"
         headers, header_deps = _resolve(dict(link.step.headers), source)
         body, body_deps = _resolve_body(link.step.body, source)
         depends = sorted(header_deps | body_deps)
@@ -189,14 +202,14 @@ def compose_chain(
         for capability in link.grants:
             source[capability] = step_id
         nodes.append(ChainNode(step_id, order, link.technique))
-    terminal, terminal_id = plan.links[-1], f"s{len(plan.links) + 1}"
+    terminal, terminal_id = plan.links[-1], f"s{len(plan.links) + offset}"
     candidate = _candidate(
         asset_id=asset_id,
         exercise_run_id=exercise_run_id,
         steps=steps,
         success=[_assert(terminal_id, *tmpl) for tmpl in terminal.success],
         failure=[_assert(terminal_id, *tmpl) for tmpl in terminal.failure],
-        login=login,
+        session_type=login.session_type if login is not None else entry_session_type,
         control_url=control_url,
         vulnerability=terminal.vulnerability,
         evidence_type=terminal.evidence_type,
@@ -266,7 +279,7 @@ def _candidate(
     steps: list[dict[str, Any]],
     success: list[dict[str, Any]],
     failure: list[dict[str, Any]],
-    login: LoginSpec,
+    session_type: str,
     control_url: str,
     vulnerability: VulnInfo,
     evidence_type: str,
@@ -287,7 +300,7 @@ def _candidate(
             "cvss_vector": vulnerability.cvss_vector,
             "cvss_score": vulnerability.cvss_score,
         },
-        "auth": {"required": True, "login_step": LOGIN_STEP, "session_type": login.session_type},
+        "auth": {"required": True, "login_step": LOGIN_STEP, "session_type": session_type},
         "steps": steps,
         "evidence": {"type": evidence_type, "detail": evidence_detail, "artifact_ref": None},
         "assertions": {"success": success, "failure": failure},
@@ -316,12 +329,15 @@ def composed_chains(
     *,
     asset_id: str,
     exercise_run_id: str,
-    login: LoginSpec,
+    login: LoginSpec | None,
     control_url: str,
     goals: frozenset[str],
     initial: frozenset[str] = frozenset({LOGIN_CAPABILITY}),
+    entry_session_type: str = "jwt",
 ) -> Iterator[ChainedCandidate]:
-    """Plan and compose in one call: every satisfiable chain, shortest first."""
+    """Plan and compose in one call: every satisfiable chain, shortest first. With
+    ``login=None`` (and ``initial=frozenset()``) each chain opens with an auth-bypass link
+    instead of a login step (see :func:`compose_chain`)."""
     for plan in plan_chains(links, goals=goals, initial=initial):
         yield compose_chain(
             plan,
@@ -329,4 +345,5 @@ def composed_chains(
             exercise_run_id=exercise_run_id,
             login=login,
             control_url=control_url,
+            entry_session_type=entry_session_type,
         )
