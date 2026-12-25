@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from red_team.chain_discovery import discover_chain_links
 from red_team.grc.client import GrcRejectedError, PostOutcome
 from red_team.models.asm import AttackSurfaceMap
 from red_team.models.poc import PocReplay
@@ -137,7 +138,11 @@ def run_campaign(
             n=len(plan_result.items),
         )
 
-    engine_chain_links: list[ChainLink] = []
+    # seed interacting chain links from recon (an auth-bypass entry + its BAC consumer); the
+    # chain stage verifies them live, so this only matters when a chain verifier is wired in.
+    engine_chain_links: list[ChainLink] = (
+        discover_chain_links(asm, kit=kit) if verify_chain is not None else []
+    )
     for family, engine in _build_engines(plan):
         run = run_one(engine)
         result.verified.extend(run.verified)

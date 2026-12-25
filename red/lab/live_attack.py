@@ -38,7 +38,12 @@ sys.path.insert(0, str(RED_DIR / "src"))
 from red_team.campaign import run_campaign  # noqa: E402
 from red_team.cli import load_recon_targets  # noqa: E402
 from red_team.grc import FindingQueue  # noqa: E402
-from red_team.live_runner import LiveOobListener, build_live_guard, build_live_runner  # noqa: E402
+from red_team.live_runner import (  # noqa: E402
+    LiveOobListener,
+    build_chain_verifier,
+    build_live_guard,
+    build_live_runner,
+)
 from red_team.orchestrator.audit import AuditLog  # noqa: E402
 from red_team.orchestrator.hypotheses import ProbeKit  # noqa: E402
 from red_team.orchestrator.web_session import (  # noqa: E402
@@ -175,6 +180,20 @@ def _print_report(
     else:
         print("  (none)")
 
+    chains = getattr(result, "chains", 0)
+    print("\nMULTI-STEP ATTACK CHAIN (M03-03, >=2 interacting weaknesses, verified live):")
+    if chains:
+        print(f"  [verified] {chains} chain(s) composed from recon and replayed vulnerable:")
+        print("             an auth-bypass login that grants a session -> broken access control")
+        print(
+            "             consuming it; promoted only because the live replay observed both links"
+        )
+    else:
+        skipped = getattr(result, "chains_skipped", 0)
+        print(
+            f"  (no verified chain; {skipped} candidate chain(s) composed but not confirmed live)"
+        )
+
     print("\nCONFIRMED WEAKNESS (reported, not exported -- pending ADR-005), vulnerable + safe:")
     for w in weaknesses:
         v = "vulnerable" if w["vulnerable"] else "not seen"
@@ -266,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
         planner=None,  # --no-llm equivalent: deterministic order, no Ollama
         audit=audit,
         kit=kit,
+        verify_chain=build_chain_verifier(
+            asm, scope=scope, secrets=secrets, exercise_run_id=EXERCISE_RUN_ID
+        ),
     )
 
     print("[3/4] CORS / clickjacking / error-SQLi checks (vulnerable + safe)")
