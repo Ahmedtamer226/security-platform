@@ -1,10 +1,22 @@
 import { useState } from "react";
 import { Ban, Calculator, CheckCheck, ShieldPlus, Umbrella } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { STRATEGIES } from "../../../api/ports/contracts";
+import type { TreatmentRow } from "../../../api/grc-read";
 import { Card, PageHeader, Pill, Select } from "../../../design-system";
 import { parseBudget } from "../derive";
 import { Field, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const TREATMENT_COLS: ColumnDef<TreatmentRow, any>[] = [
+  { header: "Risk", id: "risk", accessorFn: (t) => t.risk_id.slice(0, 8) },
+  { header: "Strategy", accessorKey: "strategy" },
+  { header: "Plan", id: "plan", accessorFn: (t) => t.description ?? "—" },
+  { header: "Cost", id: "cost", accessorFn: (t) => (t.estimated_cost != null ? t.estimated_cost.toLocaleString() : "—"), meta: { numeric: true } },
+  { header: "Owner", id: "owner", accessorFn: (t) => t.owner ?? "—" },
+  { header: "Status", accessorKey: "status" },
+];
 
 const STRATEGY: Record<(typeof STRATEGIES)[number], { label: string; icon: React.ReactNode; text: string }> = {
   mitigate: { label: "Mitigate", icon: <ShieldPlus />, text: "Add or strengthen safeguards to lower likelihood or impact." },
@@ -22,6 +34,7 @@ export default function TreatmentPage() {
   const costOk = cost === "" || parseBudget(cost) !== null;
   const budgetVal = parseBudget(budget);
   const valid = riskId.trim() !== "" && detail.trim().length >= 10 && costOk;
+  const treatments = useGrcRead<TreatmentRow[]>("grc.treatment", "list", (a) => a.treatments());
   return (
     <>
       <PageHeader title="Treatment & Optimizer" subtitle="Treat every risk with one of four strategies, and choose the safeguard portfolio with the most risk reduction under a budget cap." srs={["M11-01", "M11-02"]} />
@@ -59,7 +72,7 @@ export default function TreatmentPage() {
           </Card>
         </div>
         <PortCard port="grc.optimizer" title="Selected portfolio" columns={["Safeguard", "Cost", "Risk reduction", "Risks covered", "Cumulative cost"]} what="The chosen safeguards, total cost against the cap and total risk reduction, with the cost/benefit frontier chart." />
-        <PortCard port="grc.treatment" title="Treatments" columns={["Risk", "Strategy", "Plan", "Cost", "Status", "Updated"]} what="Every recorded treatment and its workflow status." />
+        <LivePortTable port="grc.treatment" title="Treatments" query={treatments} columns={TREATMENT_COLS} columnsHint={["Risk", "Strategy", "Plan", "Cost", "Status", "Updated"]} emptyTitle="No treatments recorded yet." what="Every recorded treatment and its workflow status." />
       </div>
     </>
   );

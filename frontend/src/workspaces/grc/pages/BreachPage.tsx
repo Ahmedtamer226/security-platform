@@ -1,14 +1,26 @@
 import { Link } from "react-router";
 import { AlarmClock, Users } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { BreachRow } from "../../../api/grc-read";
 import { Card, EmptyState, Loading, PageHeader, Pill } from "../../../design-system";
 import { dayTime } from "../../../shared/derive";
 import { useEvidence } from "../../../shared/useEvidence";
 import { GrcBanner, PortCard, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const BREACH_COLS: ColumnDef<BreachRow, any>[] = [
+  { header: "Case", id: "case", accessorFn: (b) => b.breach_id.slice(0, 8) },
+  { header: "Title", accessorKey: "title" },
+  { header: "Regime", id: "regime", accessorFn: (b) => b.regulation ?? "—" },
+  { header: "Deadline", id: "deadline", accessorFn: (b) => b.deadline_at ?? "—" },
+  { header: "Status", accessorKey: "status" },
+];
 
 export default function BreachPage() {
   const ev = useEvidence();
   const open = ev.blue.incidents.filter((i) => typeof i.contract?.resolved_at !== "string");
+  const breaches = useGrcRead<BreachRow[]>("grc.breach", "list", (a) => a.breaches());
   return (
     <>
       <PageHeader title="Breach Clocks" subtitle="CSIRT role matrix and live countdowns for statutory breach notification: the GDPR 72-hour window and Egypt PDPL reporting." srs={["M12-03"]} />
@@ -41,7 +53,7 @@ export default function BreachPage() {
           <p className={s.note} style={{ marginTop: 10 }}>Whether an incident involves personal data, and so starts a clock, is GRC's decision.</p>
         </Card>
         <div className={s.grid2}>
-          <PortCard port="grc.breach" title="Breach cases" columns={["Case", "Incident", "Regime", "Aware at", "Deadline", "Remaining", "Status"]} what="Every open case with a live countdown; overdue cases turn red." />
+          <LivePortTable port="grc.breach" title="Breach cases" query={breaches} columns={BREACH_COLS} columnsHint={["Case", "Incident", "Regime", "Aware at", "Deadline", "Remaining", "Status"]} emptyTitle="No breach cases opened yet." what="Every open case with a live countdown; overdue cases turn red." />
           <PortCard port="grc.breach" title="CSIRT escalation matrix" icon={<Users />} columns={["Order", "Role", "Holder"]} what="Who is escalated to, in order, for each severity." />
         </div>
       </div>

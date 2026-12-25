@@ -1,14 +1,24 @@
 import { Link } from "react-router";
 import { ClipboardCheck } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { AarRow } from "../../../api/grc-read";
 import { Card, EmptyState, Loading, PageHeader, Pill } from "../../../design-system";
 import { fmtDuration } from "../../../shared/derive";
 import { useEvidence } from "../../../shared/useEvidence";
-import { GrcBanner, PortCard, PortTag } from "../shared";
+import { GrcBanner, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const AAR_COLS: ColumnDef<AarRow, any>[] = [
+  { header: "AAR", id: "aar", accessorFn: (r) => r.aar_id.slice(0, 8) },
+  { header: "Exercise", id: "exercise", accessorFn: (r) => r.exercise_run_id.slice(0, 8) },
+  { header: "Status", accessorKey: "status" },
+];
 
 export default function AarPage() {
   const ev = useEvidence();
   const sec = (v: unknown) => (typeof v === "number" ? v : null);
+  const aars = useGrcRead<AarRow[]>("grc.aar", "list", (a) => a.aars());
   return (
     <>
       <PageHeader title="After-Action Reviews" subtitle="Blue's incident timelines, measured against SLAs, drafted into structured AARs with policy-update recommendations." srs={["M12-04"]} />
@@ -37,7 +47,7 @@ export default function AarPage() {
           )}
           <p className={s.note} style={{ padding: "10px 14px" }}>The times are Blue's own measurements. The SLA targets and the met/missed verdicts come from GRC.</p>
         </Card>
-        <PortCard port="grc.aar" title="Drafted AARs" columns={["Incident", "Summary", "SLA verdicts", "Recommendations", "Policy updates", "Drafted"]} what="One structured AAR per closed incident: what happened, which SLAs were met, and recommended policy updates linked to the Policy Hierarchy." />
+        <LivePortTable port="grc.aar" title="Drafted AARs" query={aars} columns={AAR_COLS} columnsHint={["Incident", "Summary", "SLA verdicts", "Recommendations", "Policy updates", "Drafted"]} emptyTitle="No AARs drafted yet." what="One structured AAR per closed incident: what happened, which SLAs were met, and recommended policy updates linked to the Policy Hierarchy." />
       </div>
     </>
   );

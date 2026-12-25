@@ -1,17 +1,33 @@
 import { useState } from "react";
 import { Shield, TriangleAlert } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { METHODOLOGIES, STRIDE, type MethodologyId } from "../../../api/ports/contracts";
+import type { RiskRow } from "../../../api/grc-read";
 import { Card, PageHeader, Pill, Select } from "../../../design-system";
 import { useEvidence } from "../../../shared/useEvidence";
 import { GrcBanner, PortCard, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
 
 /** Red findings carry STRIDE labels (Finding v1.0 `stride`); match them to the six categories. */
 const strideKey = (v: string) => STRIDE.find((c) => c.toLowerCase().startsWith(v.trim().toLowerCase().slice(0, 4)));
 
+const band = (b: { rating?: string | null; score?: number | null }) => b.rating ?? (b.score != null ? String(b.score) : "—");
+const RISK_COLS: ColumnDef<RiskRow, any>[] = [
+  { header: "Risk", accessorKey: "title" },
+  { header: "Asset", id: "asset", accessorFn: (r) => r.asset_id.slice(0, 8) },
+  { header: "Methodology", accessorKey: "methodology" },
+  { header: "Inherent", id: "inherent", accessorFn: (r) => band(r.inherent) },
+  { header: "Residual", id: "residual", accessorFn: (r) => band(r.residual) },
+  { header: "Owner", id: "owner", accessorFn: (r) => r.risk_owner ?? "—" },
+  { header: "Status", accessorKey: "status" },
+  { header: "Treatment", id: "treatment", accessorFn: (r) => r.treatment_status ?? "—" },
+];
+
 export default function RisksPage() {
   const [method, setMethod] = useState<MethodologyId>("iso27005-nist80030");
   const ev = useEvidence();
+  const risks = useGrcRead<RiskRow[]>("grc.risks", "list", async (a) => (await a.risks()).items);
   const counts = new Map<string, number>();
   for (const f of ev.red.findings) for (const st of f.stride) { const k = strideKey(st); if (k) counts.set(k, (counts.get(k) ?? 0) + 1); }
   return (
@@ -20,7 +36,7 @@ export default function RisksPage() {
       <div className={s.stack}>
         <GrcBanner />
         <div className={s.wide}>
-          <PortCard port="grc.risks" title="Risk register" icon={<TriangleAlert />} columns={["Risk", "Asset", "Likelihood", "Impact", "Inherent", "Residual", "STRIDE", "Owner", "Treatment", "Status"]} what="Every risk with its score under the active methodology; inherent and residual update live from Red and Blue (see Executive Posture)." />
+          <LivePortTable port="grc.risks" title="Risk register" icon={<TriangleAlert />} query={risks} columns={RISK_COLS} columnsHint={["Risk", "Asset", "Likelihood", "Impact", "Inherent", "Residual", "STRIDE", "Owner", "Treatment", "Status"]} emptyTitle="No risks in the register yet." what="Every risk with its score under the active methodology; inherent and residual update live from Red and Blue (see Executive Posture)." />
           <Card title="Methodology (M10-01)" actions={<PortTag port="grc.risks" />}>
             <Select label="Method" value={method} onChange={setMethod} options={METHODOLOGIES.map((m) => ({ value: m.id, label: m.label }))} />
             <p className={s.note} style={{ marginTop: 10 }}>

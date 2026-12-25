@@ -1,9 +1,18 @@
 import { useState } from "react";
 import { FileUp, Library } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { CORE_FRAMEWORKS } from "../../../api/ports/contracts";
+import type { FrameworkRow } from "../../../api/grc-read";
 import { Card, PageHeader, Pill } from "../../../design-system";
-import { Field, FilePick, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { Field, FilePick, GrcBanner, inputClass, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const FRAMEWORK_COLS: ColumnDef<FrameworkRow, any>[] = [
+  { header: "Framework", accessorKey: "framework_id" },
+  { header: "Name", accessorKey: "name" },
+  { header: "Publisher", id: "publisher", accessorFn: (f) => f.publisher ?? "—" },
+];
 
 export default function RegulationsPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -11,6 +20,7 @@ export default function RegulationsPage() {
   const [title, setTitle] = useState("");
   const [jurisdiction, setJurisdiction] = useState("");
   const valid = !!file && title.trim().length >= 3;
+  const frameworks = useGrcRead<FrameworkRow[]>("grc.regulations", "frameworks", (a) => a.frameworks());
   return (
     <>
       <PageHeader title="Regulatory Library" subtitle="Core control baselines, plus any regulation or circular you upload, parsed into obligations with page/article citations." srs={["M08-01", "M08-02"]} />
@@ -29,7 +39,7 @@ export default function RegulationsPage() {
           <p className={s.note} style={{ marginTop: 12 }}>The SRS fixes these baselines; their control counts and index dates come from GRC's knowledge base.</p>
         </Card>
         <div className={s.wide}>
-          <PortCard port="grc.regulations" title="Obligations" columns={["Framework", "Clause", "Obligation", "Citation (page · article)", "Mapped controls"]} what="Every obligation in the selected framework, each with the page and article it was parsed from." />
+          <LivePortTable port="grc.regulations" title="Regulatory frameworks" query={frameworks} columns={FRAMEWORK_COLS} columnsHint={["Framework", "Name", "Publisher"]} emptyTitle="No frameworks available yet." what="The core baselines and any uploaded regulation, each with its publisher and availability." />
           <Card title="Ingest a new regulation (M08-02)" icon={<FileUp />} actions={<PortTag port="grc.regulations.upload" />}>
             <div className={s.stack} style={{ gap: 12 }}>
               <FilePick accept=".pdf" label="Regulatory PDF or circular" maxMb={25} onFile={(f, e) => { setFile(f); setFileErr(e); }} />

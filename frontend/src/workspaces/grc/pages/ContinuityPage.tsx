@@ -1,11 +1,20 @@
 import { useState } from "react";
 import { Building2, FileSearch, Timer } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { SITE_TYPES } from "../../../api/ports/contracts";
+import type { BiaRow } from "../../../api/grc-read";
 import { useGrcAssets } from "../../../api/hooks";
 import { Card, PageHeader, Pill } from "../../../design-system";
 import { validateBia, type BiaInput } from "../derive";
 import { Field, FilePick, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const BIA_COLS: ColumnDef<BiaRow, any>[] = [
+  { header: "Process", accessorKey: "process_name" },
+  { header: "BIA", id: "bia", accessorFn: (b) => b.bia_id.slice(0, 8) },
+  { header: "Status", accessorKey: "status" },
+];
 
 const SITES: Record<(typeof SITE_TYPES)[number], string> = {
   Cold: "Space and power only; days to resume. Lowest cost.",
@@ -17,6 +26,7 @@ const SITES: Record<(typeof SITE_TYPES)[number], string> = {
 
 export default function ContinuityPage() {
   const assets = useGrcAssets();
+  const bia = useGrcRead<BiaRow[]>("grc.bia", "list", (a) => a.bia());
   const [asset, setAsset] = useState("");
   const [v, setV] = useState<BiaInput>({ rto: "", wrt: "", mtd: "", rpo: "" });
   const [sla, setSla] = useState<File | null>(null);
@@ -72,7 +82,7 @@ export default function ContinuityPage() {
             </div>
           </Card>
         </div>
-        <PortCard port="grc.bia" title="BIA register" columns={["Asset", "RTO", "WRT", "MTD", "Slack (MTD − RTO − WRT)", "RPO", "Updated"]} what="Every validated BIA entry; GRC refuses any entry that breaks the invariant." />
+        <LivePortTable port="grc.bia" title="BIA register" query={bia} columns={BIA_COLS} columnsHint={["Asset", "RTO", "WRT", "MTD", "Slack (MTD − RTO − WRT)", "RPO", "Updated"]} emptyTitle="No BIA entries recorded yet." what="Every validated BIA entry; GRC refuses any entry that breaks the invariant." />
         <div className={s.grid2}>
           <PortCard port="grc.continuity" title="Off-site recommendations" columns={["Asset", "Recommended site", "Why", "Est. cost"]} what="GRC recommends Cold, Warm, Hot, Mirrored or Shared per asset from its MTD and the budget." />
           <Card title="Vendor SLA auditor (M12-02)" icon={<FileSearch />} actions={<PortTag port="grc.continuity" />}>

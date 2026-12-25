@@ -1,14 +1,26 @@
 import { BrainCircuit, ShieldCheck } from "lucide-react";
-import { AwaitingBackend, Card, PageHeader, Pill } from "../../../design-system";
+import type { ColumnDef } from "@tanstack/react-table";
+import { AwaitingBackend, Card, DataTable, PageHeader, Pill } from "../../../design-system";
 import { PORTS } from "../../../api/ports/registry";
+import type { AiModelRow } from "../../../api/grc-read";
+import { LiveBody, LiveTag, useGrcRead } from "../../grc/live";
 import { plannerOutcomes } from "../derive";
 import { useModelData } from "../useAdminData";
 import s from "../admin.module.css";
 
 const live = (v: React.ReactNode, ok = true) => <Pill tone={ok ? "ok" : "slate"} dot>{v}</Pill>;
 
+const AIMODEL_COLS: ColumnDef<AiModelRow, any>[] = [
+  { header: "Model", id: "model", accessorFn: (m) => m.name ?? m.model_id },
+  { header: "Team", id: "team", accessorFn: (m) => m.team ?? "—" },
+  { header: "Provider", id: "provider", accessorFn: (m) => m.provider ?? "—" },
+  { header: "Status", accessorKey: "approval_status" },
+  { header: "Reviewed by", id: "reviewed_by", accessorFn: (m) => m.reviewed_by ?? "—" },
+];
+
 export default function AiGovernancePage() {
   const d = useModelData();
+  const models = useGrcRead<AiModelRow[]>("grc.ai-governance", "list", (a) => a.aiModels());
   const plan = plannerOutcomes(d.red.records);
   const m = d.metrics.data;
   return (
@@ -58,10 +70,16 @@ export default function AiGovernancePage() {
               <li><b>Fail-safe:</b> missing, slow or invalid model answers fall back to a deterministic template brief.</li>
             </ul>
           </div>
-          <Card title="ISO/IEC 42001 & PDPL/GDPR registry" icon={<ShieldCheck />} subtitle="per-model assessment">
-            <AwaitingBackend compact port="grc.ai-governance" srs={PORTS["grc.ai-governance"].srs}>
-              GRC records each model's compliance status against ISO/IEC 42001 and PDPL/GDPR, with its owner and review date. The controls on the left are read from Red's and Blue's own code and live state.
-            </AwaitingBackend>
+          <Card title="ISO/IEC 42001 & PDPL/GDPR registry" icon={<ShieldCheck />} subtitle="per-model assessment" actions={models.enabled ? <LiveTag /> : undefined}>
+            {models.enabled ? (
+              <LiveBody query={models} empty="No AI models registered in GRC yet.">
+                {(rows) => <DataTable data={rows} columns={AIMODEL_COLS} />}
+              </LiveBody>
+            ) : (
+              <AwaitingBackend compact port="grc.ai-governance" srs={PORTS["grc.ai-governance"].srs}>
+                GRC records each model's compliance status against ISO/IEC 42001 and PDPL/GDPR, with its owner and review date. Sign in to the GRC Hub to load the registry. The controls on the left are read from Red's and Blue's own code and live state.
+              </AwaitingBackend>
+            )}
           </Card>
         </div>
         <p className={s.note}>Each card's model name, status and counts are live. The controls listed are the safeguards documented in Red's <span className="mono">orchestrator/planner.py</span> and Blue's <span className="mono">triage/rag.py</span>, <span className="mono">detection/ml.py</span> and <span className="mono">blue.yaml</span>.</p>

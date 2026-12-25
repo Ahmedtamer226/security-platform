@@ -1,10 +1,22 @@
 import { useState } from "react";
 import { Network } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { CORE_FRAMEWORKS } from "../../../api/ports/contracts";
+import type { PolicyRow } from "../../../api/grc-read";
 import { Card, PageHeader, Select } from "../../../design-system";
 import { parseControlIds } from "../derive";
-import { Field, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { Field, GrcBanner, inputClass, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
+
+const POLICY_COLS: ColumnDef<PolicyRow, any>[] = [
+  { header: "Tier", accessorKey: "level" },
+  { header: "Title", accessorKey: "title" },
+  { header: "Owner", id: "owner", accessorFn: (p) => p.owner ?? "—" },
+  { header: "Status", accessorKey: "status" },
+  { header: "Version", id: "version", accessorFn: (p) => (p.current_version != null ? String(p.current_version) : "—") },
+  { header: "Origin", id: "origin", accessorFn: (p) => p.origin ?? "—" },
+];
 
 const TIERS = [
   { n: 1, name: "Executive Governance Policy", who: "Board / CISO", what: "Intent, scope and accountability: why the organisation controls this risk." },
@@ -16,6 +28,7 @@ export default function PoliciesPage() {
   const [fw, setFw] = useState<string>(CORE_FRAMEWORKS[0]);
   const [controls, setControls] = useState("");
   const ids = parseControlIds(controls);
+  const policies = useGrcRead<PolicyRow[]>("grc.policies", "list", (a) => a.policies());
   return (
     <>
       <PageHeader title="Policy Hierarchy" subtitle="Traceable documentation in three tiers: Policy → Standard → SOP, each linked to the controls it implements." srs={["M08-03"]} />
@@ -42,7 +55,7 @@ export default function PoliciesPage() {
             <PortSubmit port="grc.policies" label="Generate Policy → Standard → SOP" valid={ids.length > 0} />
           </Card>
         </div>
-        <PortCard port="grc.policies" title="Document tree" columns={["Tier", "Title", "Parent", "Controls", "Version", "Updated"]} what="The generated tree: each policy expands to its standards and each standard to its SOPs, with the controls each one cites." />
+        <LivePortTable port="grc.policies" title="Document tree" query={policies} columns={POLICY_COLS} columnsHint={["Tier", "Title", "Parent", "Controls", "Version", "Updated"]} emptyTitle="No policies generated yet." what="The generated tree: each policy expands to its standards and each standard to its SOPs, with the controls each one cites." />
       </div>
     </>
   );

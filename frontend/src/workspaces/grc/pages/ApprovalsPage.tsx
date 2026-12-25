@@ -1,11 +1,22 @@
 import { useState } from "react";
 import { Stamp } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { ApprovalRow } from "../../../api/grc-read";
 import { useConfig } from "../../../config/ConfigContext";
 import { Card, PageHeader, Pill, Select } from "../../../design-system";
-import { Field, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { Field, GrcBanner, inputClass, PortSubmit, PortTag } from "../shared";
+import { LivePortTable, useGrcRead } from "../live";
 import s from "../grc.module.css";
 
 const MIN_RATIONALE = 30;
+
+const APPROVAL_COLS: ColumnDef<ApprovalRow, any>[] = [
+  { header: "Item", accessorKey: "title" },
+  { header: "Type", accessorKey: "request_type" },
+  { header: "Status", accessorKey: "status" },
+  { header: "Requested by", accessorKey: "requested_by" },
+  { header: "Requested", id: "requested_at", accessorFn: (r) => r.requested_at },
+];
 
 export default function ApprovalsPage() {
   const c = useConfig();
@@ -15,12 +26,13 @@ export default function ApprovalsPage() {
   const [confirm, setConfirm] = useState(false);
   const short = rationale.trim().length < MIN_RATIONALE;
   const valid = id.trim() !== "" && !short && confirm;
+  const approvals = useGrcRead<ApprovalRow[]>("grc.approvals", "list", (a) => a.approvals());
   return (
     <>
       <PageHeader title="CISO Approvals" subtitle="Risk acceptances and policy exceptions stay locked in PENDING_CISO_APPROVAL until an authorised Risk Owner/CISO records a signed rationale." srs={["M11-03"]} />
       <div className={s.stack}>
         <GrcBanner />
-        <PortCard port="grc.approvals" title="Pending sign-off" icon={<Stamp />} columns={["Item", "Type", "Risk", "Requested by", "Requested", "Status"]} what={<>Every decision in <span className="mono">PENDING_CISO_APPROVAL</span>. Nothing leaves this state without a signed rationale.</>} />
+        <LivePortTable port="grc.approvals" title="Pending sign-off" icon={<Stamp />} query={approvals} columns={APPROVAL_COLS} columnsHint={["Item", "Type", "Risk", "Requested by", "Requested", "Status"]} emptyTitle="No approval requests in the queue." what={<>Every decision in <span className="mono">PENDING_CISO_APPROVAL</span>. Nothing leaves this state without a signed rationale.</>} />
         <div className={s.wide}>
           <Card title="Record a signed decision" actions={<PortTag port="grc.approvals" />}>
             <div className={s.stack} style={{ gap: 12 }}>
