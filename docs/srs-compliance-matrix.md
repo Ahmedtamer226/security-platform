@@ -9,9 +9,10 @@
 - **GRC:** 223 passed, 0 failed, 0 skipped (`grc` container, SQLite + FastAPI TestClient; offline backends).
 - **Shared contracts / cross-system integration:** 30 passed (`test_contract_red.py` + `test_contract_validation.py` + `test_integration_loop.py`).
 - **Ollama live inference (safe, synthetic, local only):** embed `nomic-embed-text:v1.5` → 768-dim (1541 ms); chat `qwen2.5:3b-instruct-q4_K_M` → structured JSON (8467 ms); planner generate `/api/generate` → valid permutation (4662 ms).
+- **Application-level LLM integration (Phase 2 — PASS):** Red planner (`source=llm`), Blue triage (10/10 `ollama:…`), GRC `rag.ask`+`policy.generate` (Ollama embed + Chroma + `origin=ai_draft`) exercised through each app's own code path — `docs/llm-application-verification-report.md`.
 
 ### Status vocabulary (evidence-based; a status is never claimed above its evidence)
-- **Verified** — code present **and** its automated tests were executed-passing in this pass, and/or live inference / a live lab run observed the behaviour. Where a suite exercised an **offline double** (e.g. GRC RAG with hashing / `DisabledLLM` backends) and the live model path was confirmed only at the **raw Ollama endpoint**, the row says so.
+- **Verified** — code present **and** its automated tests were executed-passing in this pass, and/or live inference / a live lab run observed the behaviour. Where a suite exercised an **offline double** (e.g. GRC RAG with hashing / `DisabledLLM` backends) and the live model path was confirmed only at the **raw Ollama endpoint**, the row says so; where the app's own code path has since been exercised (Phase 2) the row cites `docs/llm-application-verification-report.md`.
 - **Integrated** — wired across subsystems through the API gateway, with cross-service **contract/loop tests executed-passing**.
 - **Implemented** — implementing code is present and maps to the feature, but **no executed test or live evidence in this pass confirms its acceptance criteria**.
 - **Partially implemented** — some acceptance criteria are addressed; others are missing or thin.
@@ -37,7 +38,7 @@ Evidence paths are repo-relative.
 ### M02 — Autonomous Recon & Multi-Domain Offensive Engine (418 • P0–P1)
 | ID | Feature | Pri | Status | Evidence | Notes |
 |----|---------|-----|--------|----------|-------|
-| M02-01 | GRC-Driven Target Prioritization | P0 | Verified | `red/src/red_team/recon/targets.py`, `orchestrator/planner.py`; Red suite | ranks by criticality |
+| M02-01 | GRC-Driven Target Prioritization | P0 | Verified | `red/src/red_team/recon/targets.py`, `orchestrator/planner.py`; Red suite; advisory-planner live app-path verified (`source=llm`, `docs/llm-application-verification-report.md` §1) | ranks by criticality |
 | M02-02 | Web & Session Exploitation | P1 | Verified | `orchestrator/web_session.py`; `tests/unit/test_orchestrator_web_session.py` | XSS, error/boolean/time SQLi, CORS, clickjacking, fixation |
 | M02-03 | Business Logic & Access Control | P1 | Verified | `orchestrator/business_logic.py`; Red suite | IDOR, tampering, privilege |
 | M02-04 | LLM & ML Endpoint Red Teaming | P1 | Verified | `orchestrator/llm.py`; Red suite | prompt injection, leak, insecure output (offensive probe; does not itself call an LLM) |
@@ -73,7 +74,7 @@ Evidence paths are repo-relative.
 | M06-01 | Deterministic Correlation Rule Engine | P1 | Verified | `blue/src/blue_team/detection/rules.py`; `blue/tests/unit/test_detection.py` | Kerberoasting/spray/ARP |
 | M06-02 | Behavioral ML Anomaly Detector | P1 | Verified | `blue/src/blue_team/detection/{ml,features,dataset}.py`; `test_detection.py` | balanced dataset |
 | M06-03 | Mandatory XAI Rationale Engine | P0 | Verified | `blue/src/blue_team/xai/shapley.py`; `test_detection.py::test_shapley_values_add_up_to_the_score`, `::test_shapley_is_reproducible`, `::test_every_alert_is_explained_and_attack_alerts_found` | SHAP + evidence; values sum to score |
-| M06-04 | LLM/RAG Alert Triage & MITRE | P1 | Verified | `blue/src/blue_team/triage/rag.py`; `test_service_and_integration.py::test_retriever_puts_exact_mitre_first`, `::test_template_brief_without_llm_and_fallback_on_llm_error` | TF-IDF MITRE retrieval + fallback suite-verified; **live Ollama chat raw-verified only, app-level smoke pending** |
+| M06-04 | LLM/RAG Alert Triage & MITRE | P1 | Verified | `blue/src/blue_team/triage/rag.py`; `test_service_and_integration.py::test_retriever_puts_exact_mitre_first`, `::test_template_brief_without_llm_and_fallback_on_llm_error` | TF-IDF MITRE retrieval + fallback suite-verified; **live Ollama chat app-level-verified** — `process_events`→`Triage.brief`, 10/10 alerts `ollama:qwen2.5:3b-instruct-q4_K_M` (`docs/llm-application-verification-report.md` §2) |
 | M06-05 | Confusion Matrix & Sensitivity Suite | P0 | Verified | `blue/src/blue_team/evaluation/confusion.py`; `test_service_and_integration.py` | TP/TN/FP/FN, P/R/F1 |
 
 ### M07 — Vendor-Neutral SOAR & Safe Containment (411 • P0–P1)
@@ -87,9 +88,9 @@ Evidence paths are repo-relative.
 ### M08 — Standard-Neutral Regulatory RAG & AI Governance (419 • P0–P1)
 | ID | Feature | Pri | Status | Evidence | Notes |
 |----|---------|-----|--------|----------|-------|
-| M08-01 | Pre-Loaded Core Regulatory KB | P0 | Verified | `grc/app/modules/regulatory_rag/{catalog,backends}.py`; `grc/tests/test_rag_pure.py` | ISO 27001/42001, PCI, GDPR, NIST, PDPL. Suite uses hashing/memory doubles; **live embed raw-verified (768-dim)** |
+| M08-01 | Pre-Loaded Core Regulatory KB | P0 | Verified | `grc/app/modules/regulatory_rag/{catalog,backends}.py`; `grc/tests/test_rag_pure.py` | ISO 27001/42001, PCI, GDPR, NIST, PDPL. Suite uses hashing/memory doubles; **live embed app-level-verified** via `rag.ask` (`embedder=ollama:nomic-embed-text:v1.5`, `store=chroma`; `docs/llm-application-verification-report.md` §3) |
 | M08-02 | Dynamic Unseen Regulation PDF Ingestion | P1 | Verified | `grc/app/modules/regulatory_rag/{extraction,pdf_security}.py`; `test_api_regulatory.py`, `test_rag_pure.py::test_long_clause_is_split_with_overlap_and_metadata` | clause parsing + citations |
-| M08-03 | Multi-Tier Policy Hierarchy Generator | P1 | Verified | `grc/app/modules/policy/service.py`; `test_api_regulatory.py::test_policy_generation_with_model` | Policy→Standard→SOP. Suite uses `DisabledLLM`→template; **live chat raw-verified** |
+| M08-03 | Multi-Tier Policy Hierarchy Generator | P1 | Verified | `grc/app/modules/policy/service.py`; `test_api_regulatory.py::test_policy_generation_with_model` | Policy→Standard→SOP. Suite uses `DisabledLLM`→template; **live chat app-level-verified** via `POST /policies/generate` → `origin=ai_draft`, 3 levels (`docs/llm-application-verification-report.md` §3) |
 | M08-04 | AI Model Governance Registry | P1 | Verified | `grc/app/modules/ai_governance/service.py`; `test_api_regulatory.py::test_ai_model_registry` | ISO 42001/PDPL inventory |
 
 ### M09 — Cross-Framework Compliance Intelligence (419 • P0–P1)
@@ -163,8 +164,8 @@ Evidence paths are repo-relative.
 4. **Integration proof (Rubric Dim. 3, 20 pts):** `test_closed_loop_single_exercise` passes; assemble the end-to-end GRC→Red→Blue→GRC demo evidence for the report.
 
 ### Verification limitations (recorded explicitly)
-- **Application-level Ollama smoke tests pending.** The Blue/GRC suites exercise the **offline doubles** (template / `DisabledLLM` / `HashingEmbedder`); the live Ollama embed/chat/generate paths were confirmed only at the **raw endpoint** this pass, not through the app's own code path in the running stack. M06-04 / M08-01 / M08-03 rows carry this caveat.
+- **Application-level Ollama smoke tests — completed (Phase 2, PASS).** The Blue/GRC suites still exercise the offline doubles, but the live Ollama embed/chat/generate paths are now verified through each app's own code path: Red planner `source=llm`, Blue triage 10/10 `ollama:…`, GRC `rag.ask`/`policy.generate` on Ollama+Chroma with `origin=ai_draft`. Evidence: `docs/llm-application-verification-report.md`.
 - **M10-02 is deterministic and does not use an LLM.** `risk_engine/methodologies.py` and `scoring.py` state "No LLM … A-03". It is therefore **Partially implemented**: the SPOF/STRIDE modelling is verified, but the SRS "AI-assisted" acceptance criterion is **not met**. It is **not** labelled AI-verified.
 - **Stretch E-modules:** E02 (concept-drift) and E05 (FinOps metering) remain **Partial**; E06 (AI quality gates / provider fallback) remains **Not implemented**; E01/E03/E07 Not implemented; E04/E08 Partial.
 
-> Mandatory core (M01–M12) is now **suite-verified across all three subsystems** (Red 2941 / Blue 81 / GRC 223, 0 failed; 30 contract+integration), with live Ollama inference observed. The dominant remaining work is **graded deliverables** and the application-level live smoke tests noted above, not net-new engine code.
+> Mandatory core (M01–M12) is now **suite-verified across all three subsystems** (Red 2941 / Blue 81 / GRC 223, 0 failed; 30 contract+integration), with live Ollama inference observed. The dominant remaining work is **graded deliverables**, not net-new engine code; the application-level live LLM smoke tests are now complete (`docs/llm-application-verification-report.md`).
