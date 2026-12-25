@@ -127,6 +127,42 @@ def test_an_unmapped_cwe_raises_rather_than_guessing_stride() -> None:
         build_finding(poc)
 
 
+def _poc_with_cwe(cwe: str) -> PocReplay:
+    data = copy.deepcopy(load_json(SAMPLE)["poc"])
+    data["vulnerability"]["cwe"] = cwe
+    return PocReplay.model_validate(data)
+
+
+def test_cwe_1427_prompt_injection_builds_a_finding() -> None:
+    finding = build_finding(_poc_with_cwe("CWE-1427"))
+    assert finding.cwe == "CWE-1427"
+
+
+def test_cwe_1427_maps_to_tampering_and_information_disclosure() -> None:
+    finding = build_finding(_poc_with_cwe("CWE-1427"))
+    assert tuple(finding.stride) == CWE_STRIDE["CWE-1427"]
+    assert tuple(finding.stride) == (
+        StrideCategory.TAMPERING,
+        StrideCategory.INFORMATION_DISCLOSURE,
+    )
+
+
+def test_cwe_1427_finding_serialises_through_the_export_guard() -> None:
+    finding = build_finding(_poc_with_cwe("CWE-1427"))
+    data = prepare_for_queue(finding, SecretStore())
+    again = check_before_send(data)
+    assert again.cwe == "CWE-1427" and tuple(again.stride) == CWE_STRIDE["CWE-1427"]
+    assert finding.sarif.result.rule_id == "CWE-1427"  # D3: SARIF ruleId == cwe
+
+
+def test_existing_cwe_mappings_are_unchanged() -> None:
+    assert CWE_STRIDE["CWE-639"] == (
+        StrideCategory.INFORMATION_DISCLOSURE,
+        StrideCategory.ELEVATION_OF_PRIVILEGE,
+    )
+    assert len(CWE_STRIDE) == 14  # 13 existing + the one new entry, nothing removed
+
+
 # ---- a real verified chain -> Finding, and a broken chain -> no Finding --------------------
 
 

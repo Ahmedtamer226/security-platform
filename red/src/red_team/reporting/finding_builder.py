@@ -49,6 +49,9 @@ CWE_STRIDE: dict[str, tuple[StrideCategory, ...]] = {
     "CWE-915": (_T, _E),  # improperly controlled modification of attributes (mass assignment)
     "CWE-918": (_I, _S),  # server-side request forgery
     "CWE-1321": (_T, _E),  # prototype pollution / object-key tamper
+    "CWE-1427": (_T, _I),  # prompt injection (LLM input neutralization); CWE-77 lineage,
+                           # same pair as its siblings CWE-79/CWE-89 -- not CWE-94's (T,E):
+                           # no code-execution sink here, just overridden behavior + leaked data
 }
 
 _TIMESTAMP = "%Y-%m-%dT%H:%M:%SZ"
