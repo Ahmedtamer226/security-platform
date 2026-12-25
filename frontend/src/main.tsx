@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/inter";
 import "./design-system/global.css";
 import { App } from "./app/App";
+import { AuthProvider } from "./app/auth/AuthContext";
 import { ConfigProvider } from "./config/ConfigContext";
 import { loadConfig } from "./config/config";
 import { FeedbackProvider } from "./design-system";
@@ -21,7 +22,9 @@ loadConfig()
         <ConfigProvider value={config}>
           <QueryClientProvider client={queryClient}>
             <FeedbackProvider>
-              <App />
+              <AuthProvider>
+                <App />
+              </AuthProvider>
             </FeedbackProvider>
           </QueryClientProvider>
         </ConfigProvider>

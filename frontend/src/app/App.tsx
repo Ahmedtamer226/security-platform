@@ -3,6 +3,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { AppShell } from "./AppShell";
 import { ALL_PAGES } from "./nav";
 import { NotFound, PlannedPage, RouteError } from "./PlannedPage";
+import { GrcGuard } from "./auth/GrcGuard";
 import { Loading } from "../design-system";
 
 // Each workspace is its own lazily-loaded chunk.
@@ -71,17 +72,19 @@ const router = createBrowserRouter([
     children: [
       ...ALL_PAGES.map((p) => {
         const Page = BUILT[p.path];
+        const content = Page ? (
+          <Suspense fallback={<Loading />}>
+            <Page />
+          </Suspense>
+        ) : (
+          <PlannedPage page={p} />
+        );
         return {
           path: p.path === "/" ? undefined : p.path.slice(1),
           index: p.path === "/" ? true : undefined,
           errorElement: <RouteError />,
-          element: Page ? (
-            <Suspense fallback={<Loading />}>
-              <Page />
-            </Suspense>
-          ) : (
-            <PlannedPage page={p} />
-          ),
+          // Every /grc/* route is behind the GRC human-session gate (Increment 1).
+          element: p.path.startsWith("/grc/") ? <GrcGuard>{content}</GrcGuard> : content,
         };
       }),
       { path: "*", element: <NotFound /> },

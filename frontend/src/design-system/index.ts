@@ -3,7 +3,7 @@ export { PageHeader } from "./components/PageHeader";
 export { Pill, SeverityPill, type Tone, type Severity } from "./components/Pill";
 export { Button } from "./components/Button";
 export { KpiTile, Stats, Stat, type KpiTone } from "./components/Kpi";
-export { Loading, Skeleton, EmptyState, ErrorState, ServiceDown, AwaitingBackend, FixtureBadge } from "./components/States";
+export { Loading, Skeleton, EmptyState, ErrorState, ServiceDown, AwaitingBackend, Unauthorized, FixtureBadge } from "./components/States";
 export { Chart, Sparkline } from "./components/Chart";
 export { DataTable } from "./components/DataTable";
 export { FeedbackProvider, useFeedback } from "./components/Feedback";

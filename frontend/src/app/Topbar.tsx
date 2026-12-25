@@ -1,14 +1,16 @@
 import { useNavigate } from "react-router";
-import { Bell, Menu, Search } from "lucide-react";
+import { Bell, LogOut, Menu, Search } from "lucide-react";
 import s from "./shell.module.css";
 import { ROLES, type Role } from "./nav";
 import { useConfig } from "../config/ConfigContext";
 import { useGrcExercise, useRedServices } from "../api/hooks";
 import { usePendingApprovals } from "./status";
+import { useAuth } from "./auth/AuthContext";
 
 export function Topbar(props: { onMenu: () => void; onSearch: () => void; role: Role; onRole: (r: Role) => void }) {
   const c = useConfig();
   const nav = useNavigate();
+  const auth = useAuth();
   const pending = usePendingApprovals();
   const svc = useRedServices();
   const ex = useGrcExercise();
@@ -57,6 +59,16 @@ export function Topbar(props: { onMenu: () => void; onSearch: () => void; role: 
         <Bell />
         {pending > 0 && <span className={s.bellN}>{pending}</span>}
       </button>
+      {auth.status === "authed" && auth.user && (
+        <>
+          <span className={`${s.chip} ${s.chipPurple} ${s.hideSm}`} title={`GRC session: ${auth.user.username} (${auth.role})`}>
+            GRC · {auth.user.display_name} <span className="mono">({auth.role})</span>
+          </span>
+          <button className={s.iconBtn} onClick={() => void auth.logout()} aria-label="Sign out of GRC" title="Sign out of GRC">
+            <LogOut />
+          </button>
+        </>
+      )}
       <div className={s.user}>
         <div className={s.avatar} aria-hidden>
           {initials || "?"}

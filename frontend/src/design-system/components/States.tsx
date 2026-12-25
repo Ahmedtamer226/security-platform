@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleAlert, Inbox, PlugZap, ServerOff } from "lucide-react";
+import { CircleAlert, Inbox, PlugZap, ServerOff, ShieldX } from "lucide-react";
 import s from "./ds.module.css";
 
 export function Loading({ label = "Loading…", compact }: { label?: string; compact?: boolean }) {
@@ -75,6 +75,35 @@ export function AwaitingBackend(props: {
       <div className={s.port}>
         port {props.port}
         {props.srs && props.srs.length > 0 && ` · ${props.srs.join(", ")}`}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The caller is authenticated but their role may not perform this action. Mirrors the backend's
+ * 403: the UI hides what a role cannot use, but authorization is always enforced server-side.
+ */
+export function Unauthorized({
+  role,
+  need,
+  compact,
+}: {
+  role?: string | null;
+  need?: ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <div className={`${s.state} ${s.down} ${compact ? s.stateCompact : ""}`} role="alert">
+      <ShieldX />
+      <div className={s.stateTitle}>Not authorized for this area</div>
+      <div>
+        {role ? (
+          <>
+            Your role <code>{role}</code> cannot access it.{" "}
+          </>
+        ) : null}
+        {need ?? "A role with the required permission is needed. Access control is enforced by the GRC backend."}
       </div>
     </div>
   );
