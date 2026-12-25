@@ -89,9 +89,10 @@ from red_team.grc import (
     NoActiveExerciseError,
     submit_finding,
 )
-from red_team.live_runner import LiveOobListener, build_live_runner
+from red_team.live_runner import LiveOobListener, build_chain_verifier, build_live_runner
 from red_team.models.asm import AttackSurfaceMap
 from red_team.orchestrator.audit import AuditLog
+from red_team.orchestrator.chain_stage import VerifyChain
 from red_team.orchestrator.engine import EngineRun
 from red_team.orchestrator.hypotheses import ProbeKit
 from red_team.orchestrator.planner import AttackPlanner, OllamaSettings
@@ -144,6 +145,9 @@ Submit = Callable[[bytes], object]
 
 #: builds the (run_one, submit) pair for one target, given its asset id.
 RunnerFactory = Callable[[str], "tuple[RunOne, Submit]"]
+
+#: builds the M03-03 chain verifier for one target (live only), given its asset id.
+ChainVerifierFactory = Callable[[str], VerifyChain]
 
 
 class _Parser(argparse.ArgumentParser):
@@ -324,11 +328,16 @@ def run_campaigns(
     planner: AttackPlanner | None,
     audit: AuditLog,
     kit: ProbeKit | None = None,
+    chain_verifier_for: ChainVerifierFactory | None = None,
 ) -> list[CampaignResult]:
-    """Run the campaign for every target and collect the results (one per asset)."""
+    """Run the campaign for every target and collect the results (one per asset).
+
+    ``chain_verifier_for`` (live only) supplies each asset's M03-03 chain verifier; left
+    ``None`` the campaign's chain stage is a no-op."""
     results: list[CampaignResult] = []
     for target in targets:
         run_one, submit = runner_for(target.asset_id)
+        verify_chain = chain_verifier_for(target.asset_id) if chain_verifier_for else None
         results.append(
             run_campaign(
                 target.asm,
@@ -340,6 +349,7 @@ def run_campaigns(
                 planner=planner,
                 audit=audit,
                 kit=kit,
+                verify_chain=verify_chain,
             )
         )
     return results
@@ -467,6 +477,29 @@ def _live_runner_factory(
     return factory
 
 
+def _live_chain_verifier_factory(
+    targets: Sequence[CampaignTarget],
+    *,
+    scope: ScopeConfig,
+    secrets: SecretStore,
+    exercise_run_id: str,
+) -> ChainVerifierFactory:
+    """--live: build a per-asset M03-03 chain verifier, pinned to that asset's recon'd surface
+    through the same guard and transport the engine runner uses (see
+    :func:`~red_team.live_runner.build_chain_verifier`)."""
+    asms = {t.asset_id: t.asm for t in targets}
+
+    def factory(asset_id: str) -> VerifyChain:
+        return build_chain_verifier(
+            asms[asset_id],
+            scope=scope,
+            secrets=secrets,
+            exercise_run_id=exercise_run_id,
+        )
+
+    return factory
+
+
 def _standalone_submit_factory(queue: FindingQueue) -> Callable[[str], Submit]:
     """Standalone mode: no GRC, so every finding is written to the queue for a later flush."""
 
@@ -485,6 +518,7 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
     *,
     env: Mapping[str, str] | None = None,
     runner_factory: RunnerFactory | None = None,
+    chain_verifier_factory: ChainVerifierFactory | None = None,
     active_exercise: Callable[[], ActiveExercise] | None = None,
     grc_client: GrcClient | None = None,
     kit: ProbeKit | None = None,
@@ -565,6 +599,17 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
                 oob_url=environ.get("LAB_OOB_URL") or LAB_OOB_URL,
             )
 
+        # the M03-03 chain stage runs only live (it opens real lab sockets, through the same
+        # guard as the engines); offline/injected runs leave it off, so the campaign is
+        # unchanged there.
+        if chain_verifier_factory is None and args.live:
+            chain_verifier_factory = _live_chain_verifier_factory(
+                targets,
+                scope=scope,
+                secrets=secrets,
+                exercise_run_id=exercise_run_id,
+            )
+
         def runner_for(asset_id: str) -> tuple[RunOne, Submit]:
             run_one, _ = runner_factory(asset_id)  # the factory owns verification
             return run_one, submit_for(asset_id)
@@ -577,6 +622,7 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
             planner=planner,
             audit=audit,
             kit=kit,
+            chain_verifier_for=chain_verifier_factory,
         )
         _write_campaign_run(
             args.output, mode=settings.mode.value, exercise_run_id=exercise_run_id, results=results

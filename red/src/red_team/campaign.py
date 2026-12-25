@@ -35,8 +35,14 @@ from red_team.orchestrator.api_mobile import (
 )
 from red_team.orchestrator.audit import AuditLog
 from red_team.orchestrator.business_logic import BusinessLogicEngine, ObjectAccessHypothesis
+from red_team.orchestrator.chain_stage import VerifyChain, run_chain_stage
 from red_team.orchestrator.engine import Engine, EngineRun
-from red_team.orchestrator.hypotheses import HypothesisPlan, ProbeKit, plan_hypotheses
+from red_team.orchestrator.hypotheses import (
+    HypothesisPlan,
+    ProbeKit,
+    _login_spec,
+    plan_hypotheses,
+)
 from red_team.orchestrator.llm import InsecureOutputHypothesis, LlmEngine, LlmLeakHypothesis
 from red_team.orchestrator.planner import AttackPlanner
 from red_team.orchestrator.web_session import WebSessionEngine
@@ -92,6 +98,8 @@ class CampaignResult:
     queued: int = 0
     rejected: int = 0
     errors: int = 0
+    chains: int = 0
+    chains_skipped: int = 0
 
 
 def run_campaign(
@@ -105,8 +113,13 @@ def run_campaign(
     planner: AttackPlanner | None = None,
     audit: AuditLog | None = None,
     kit: ProbeKit | None = None,
+    verify_chain: VerifyChain | None = None,
 ) -> CampaignResult:
-    """Drive the full pipeline for one asset. See the module docstring for the steps."""
+    """Drive the full pipeline for one asset. See the module docstring for the steps.
+
+    ``verify_chain`` (live only) turns on the M03-03 chain stage: after the per-engine loop,
+    the asset's verified PoCs are composed into interacting weakness chains and verified
+    through the same gate. Left ``None`` (standalone/offline), the stage is a no-op."""
     result = CampaignResult(asset_id=asset_id, exercise_run_id=exercise_run_id)
     _audit(audit, "campaign.start", "ok", exercise_run_id, target=asset_id)
 
@@ -140,6 +153,18 @@ def run_campaign(
         for poc in run.verified:
             _export_one(poc, secrets, submit, audit, exercise_run_id, result)
 
+    _run_chain_stage(
+        asm,
+        result=result,
+        asset_id=asset_id,
+        exercise_run_id=exercise_run_id,
+        verify_chain=verify_chain,
+        secrets=secrets,
+        submit=submit,
+        audit=audit,
+        kit=kit,
+    )
+
     _audit(
         audit,
         "campaign.end",
@@ -164,6 +189,48 @@ def run_campaign(
     return result
 
 
+def _run_chain_stage(
+    asm: AttackSurfaceMap,
+    *,
+    result: CampaignResult,
+    asset_id: str,
+    exercise_run_id: str,
+    verify_chain: VerifyChain | None,
+    secrets: SecretStore,
+    submit: Callable[[bytes], PostOutcome | None],
+    audit: AuditLog | None,
+    kit: ProbeKit | None,
+) -> None:
+    """M03-03: compose the asset's verified PoCs into interacting weakness chains, verify each
+    through the gate, and export every promoted chain as a Finding via the same guard+submit
+    the single findings use. A no-op unless a live ``verify_chain`` is wired in."""
+    if verify_chain is None or not result.verified:
+        return
+    stage = run_chain_stage(
+        result.verified,
+        asset_id=asset_id,
+        exercise_run_id=exercise_run_id,
+        login=_login_spec(asm, kit or ProbeKit()),
+        control_url=asm.target,
+        verify_chain=verify_chain,
+    )
+    result.chains = stage.verified
+    result.chains_skipped = stage.concatenations_skipped + stage.unverified_skipped
+    _audit(
+        audit,
+        "chain.stage",
+        "ok",
+        exercise_run_id,
+        target=asset_id,
+        verified=stage.verified,
+        concatenations=stage.concatenations_skipped,
+        unverified=stage.unverified_skipped,
+        links=stage.links_derived,
+    )
+    for promoted, chain in stage.findings:
+        _export_one(promoted, secrets, submit, audit, exercise_run_id, result, chain=chain)
+
+
 def _export_one(
     poc: PocReplay,
     secrets: SecretStore,
@@ -171,10 +238,15 @@ def _export_one(
     audit: AuditLog | None,
     exercise_run_id: str,
     result: CampaignResult,
+    *,
+    chain: Any = None,
 ) -> None:
-    """Build Finding+SARIF, guard it, and submit it; tally the outcome. Never raises."""
+    """Build Finding+SARIF, guard it, and submit it; tally the outcome. Never raises.
+
+    ``chain`` (the ordered weakness nodes) builds a chain Finding with chain_steps (M04-04);
+    its absence builds an ordinary single-weakness Finding."""
     try:
-        finding = build_finding(poc)
+        finding = build_finding(poc, chain=chain) if chain else build_finding(poc)
         data = prepare_for_queue(finding, secrets)
     except (ValueError, TypeError, ExportRejectedError) as exc:
         result.errors += 1

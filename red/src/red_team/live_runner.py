@@ -27,7 +27,7 @@ from collections.abc import Callable, Iterable
 from urllib.parse import urlsplit
 
 from red_team.models.asm import AttackSurfaceMap
-from red_team.models.poc import EvidenceType
+from red_team.models.poc import EvidenceType, PocCandidate
 from red_team.orchestrator.engine import Engine, EngineRun, Session, run_engine
 from red_team.orchestrator.governor import LoopGovernor
 from red_team.orchestrator.hypotheses import HypothesisPlan, ProbeKit, plan_hypotheses
@@ -42,6 +42,7 @@ from red_team.scope import (
 )
 from red_team.verification.browser_probe import BrowserRunner, PlaywrightDomProbe
 from red_team.verification.oob_probe import OobCallbackProbe, OobListener
+from red_team.verification.replay import ReplayOutcome, replay
 
 log = logging.getLogger(__name__)
 
@@ -173,4 +174,45 @@ def build_live_runner(
     return run_one
 
 
-__all__ = ["LiveOobListener", "asm_ports", "build_live_guard", "build_live_runner"]
+def build_chain_verifier(
+    asm: AttackSurfaceMap,
+    *,
+    scope: ScopeConfig,
+    secrets: SecretStore,
+    exercise_run_id: str,
+    extra_ports: Iterable[int] = (),
+) -> Callable[[PocCandidate], ReplayOutcome]:
+    """The chain stage's R1 verifier, live: replay one composed chain candidate against the
+    lab through the *same* scope guard and pinned transport the per-engine ``run_one`` uses.
+
+    This is not a second execution path: it is :func:`~red_team.verification.replay.replay`
+    -- the one R1 gate -- behind the same :func:`build_live_guard` and
+    :class:`~red_team.scope.PinnedHTTPTransport`, so a chain step cannot reach anything recon
+    did not map, and only a candidate that replays ``vulnerable`` can be promoted. The
+    ``dom_execution``/``oob_callback`` probes are not wired here: a chain's terminal evidence
+    is a response-level verifier (cross-account, state change), which ``replay`` checks on its
+    own. The returned callable opens real sockets to the lab, so it is exercised by the lab
+    run rather than the unit suite.
+    """
+    guard = build_live_guard(asm, scope, extra_ports=extra_ports)
+
+    def verify_chain(candidate: PocCandidate) -> ReplayOutcome:  # pragma: no cover - lab sockets
+        return replay(
+            candidate,
+            guard=guard,
+            transport=PinnedHTTPTransport(guard),
+            secrets=secrets,
+            exercise_run_id=exercise_run_id,
+            live=True,
+        )
+
+    return verify_chain
+
+
+__all__ = [
+    "LiveOobListener",
+    "asm_ports",
+    "build_chain_verifier",
+    "build_live_guard",
+    "build_live_runner",
+]
