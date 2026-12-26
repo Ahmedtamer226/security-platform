@@ -1,0 +1,94 @@
+red3 suite
+SKIPPED [1] tests\unit\test_run_mode.py:232: creating symlinks needs extra rights on this machine
+2984 passed, 1 skipped in 37.14s
+blue3 suite
+160 passed, 1 warning in 98.01s (0:01:38)
+grc suite
+240 passed, 19 warnings in 89.34s (0:01:29)
+deploy5 suite
+#15 8.016  Test Files  21 passed (21)
+#15 8.016       Tests  129 passed (129)
+#15 9.680 ✓ built in 735ms
+
+Selected Playwright observations in run order. Repeated checks and initial failures are retained where relevant.
+
+walk
+login soc_analyst 200
+ingest 200
+incidents 8 report ['parsed', 'skipped', 'errors', 'duplicates'] {'fortigate': 611, 'suricata': 200, 'lab_proxy': 295, 'windows': 444, 'linux_auth': 34, 'linux_syslog': 17, 'linux_auditd': 5}
+login admin 200
+
+flows
+login admin 200
+missing reduction disabled True
+Record treatment 201 rendered 1 alert 0
+Optimise portfolio 200 rendered 1 alert 0
+Add requirement 201 rendered 1 alert 0
+Show gaps and drift 200 rendered 1 alert 0
+Ask the knowledge base 200 rendered 1 alert 0
+Save BIA entry 201 rendered 1 alert 0
+Recovery site recommendation 200 rendered 1 alert 0
+Generate hierarchy 422 rendered 0 alert 1
+Draft a review 409 rendered 0 alert 1
+login ciso 200
+Sign decision 200 rendered 1 alert 0
+CISO end button 0
+logout rendered
+
+finish
+login admin 200
+Compare methodologies 200 rendered 1 alert 0
+Generate hierarchy 422 rendered 0 alert 1
+reason No indexed regulatory text supports this topic, so no draft was generated. Upload the relevant documents first.
+end 200
+Read a review 200 rendered 1 alert 0
+Read model record 200 rendered 1 alert 0
+export bytes 5080
+
+rag
+login admin 200
+Upload and index 202 rendered 1 alert 0
+Show obligations 404 rendered 0 alert 1
+reason Not Found
+Import requirements 409 rendered 0 alert 1
+reason The document is not indexed yet
+Ask the knowledge base 200 rendered 1 alert 0
+Generate hierarchy 422 rendered 0 alert 1
+reason No indexed regulatory text supports this topic, so no draft was generated. Upload the relevant documents first.
+login red_operator 200
+bearer True service True
+authorization boundary 400
+original error visible False
+runs 0
+
+rag3
+login admin 200
+Upload and index 202 rendered 1 alert 0
+result processing 0 ['document_id', 'framework_id', 'title', 'document_version', 'publication_date', 'source_note', 'original_filename', 'sha256', 'size_bytes']
+Show obligations 200 rendered 1 alert 0
+Import requirements 201 rendered 1 alert 0
+Ask the knowledge base 200 rendered 1 alert 0
+result answered 0 ['question', 'retrieval', 'warnings', 'status', 'explanation', 'regulatory_text', 'cited_source_ids']
+Generate hierarchy 201 rendered 1 alert 0
+
+more
+login admin 200
+AI-draft a rationale 200 rendered 1 alert 0
+result unrelated 0 ['status', 'note', 'model', 'ai_generated', 'rationale', 'evidence']
+Propose mapping 201 rendered 1 alert 0
+Trace a requirement 200 rendered 1 alert 0
+login admin 200
+ML only rows 3
+alerts drawer 741
+events drawer 297
+incidents drawer 702
+mitre click 2
+
+sign
+login admin 200
+Save BIA entry 422 rendered 0 alert 1
+reason RTO + WRT must not exceed MTD: 60 + 30 = 90 > 60
+Submit BIA for approval 200 rendered 1 alert 0
+login ciso 200
+Sign decision 200 rendered 1 alert 0
+cleared True True

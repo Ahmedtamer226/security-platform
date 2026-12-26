@@ -1,0 +1,376 @@
+[
+  {
+    "route": "/",
+    "characters": 2068,
+    "rows": 0,
+    "buttons": 4,
+    "actions": [],
+    "states": [
+      "failed",
+      "failed",
+      "error",
+      "error",
+      "error"
+    ]
+  },
+  {
+    "route": "/red/targets",
+    "characters": 191,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": [
+      "no completed"
+    ]
+  },
+  {
+    "route": "/red/recon",
+    "characters": 244,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": [
+      "no completed"
+    ]
+  },
+  {
+    "route": "/red/scope",
+    "characters": 1512,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/red/campaigns",
+    "characters": 361,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [],
+    "states": [
+      "not reachable",
+      "no completed"
+    ]
+  },
+  {
+    "route": "/red/domains",
+    "characters": 1116,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": [
+      "no completed"
+    ]
+  },
+  {
+    "route": "/red/chains",
+    "characters": 822,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/red/verification",
+    "characters": 268,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": [
+      "no completed"
+    ]
+  },
+  {
+    "route": "/red/findings",
+    "characters": 519,
+    "rows": 0,
+    "buttons": 4,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/blue/telemetry",
+    "characters": 969,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/blue/events",
+    "characters": 19825,
+    "rows": 58,
+    "buttons": 0,
+    "actions": [
+      "select"
+    ],
+    "states": [
+      "error"
+    ]
+  },
+  {
+    "route": "/blue/alerts",
+    "characters": 1412,
+    "rows": 9,
+    "buttons": 0,
+    "actions": [
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/blue/mitre",
+    "characters": 1335,
+    "rows": 0,
+    "buttons": 13,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/blue/evaluation",
+    "characters": 1174,
+    "rows": 12,
+    "buttons": 0,
+    "actions": [
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/blue/incidents",
+    "characters": 1291,
+    "rows": 8,
+    "buttons": 0,
+    "actions": [
+      "select"
+    ],
+    "states": [
+      "failed",
+      "failed",
+      "failed",
+      "failed",
+      "failed"
+    ]
+  },
+  {
+    "route": "/blue/containment",
+    "characters": 1981,
+    "rows": 8,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/blue/validation",
+    "characters": 587,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/grc/posture",
+    "characters": 997,
+    "rows": 1,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/grc/regulations",
+    "characters": 1267,
+    "rows": 7,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/policies",
+    "characters": 988,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/mapping",
+    "characters": 1235,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/gaps",
+    "characters": 763,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/risks",
+    "characters": 972,
+    "rows": 1,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/treatment",
+    "characters": 1061,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/approvals",
+    "characters": 969,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/continuity",
+    "characters": 1868,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select"
+    ],
+    "states": []
+  },
+  {
+    "route": "/grc/breach",
+    "characters": 1640,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "select",
+      "select",
+      "select",
+      "select"
+    ],
+    "states": [
+      "failed",
+      "failed",
+      "failed",
+      "failed"
+    ]
+  },
+  {
+    "route": "/grc/aar",
+    "characters": 1231,
+    "rows": 9,
+    "buttons": 1,
+    "actions": [],
+    "states": [
+      "failed",
+      "failed",
+      "failed"
+    ]
+  },
+  {
+    "route": "/grc/exercises",
+    "characters": 734,
+    "rows": 0,
+    "buttons": 1,
+    "actions": [
+      "End exercise"
+    ],
+    "states": []
+  },
+  {
+    "route": "/admin/assets",
+    "characters": 1956,
+    "rows": 19,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/admin/workspaces",
+    "characters": 1197,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/admin/ai-governance",
+    "characters": 2994,
+    "rows": 4,
+    "buttons": 1,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/admin/llm",
+    "characters": 1057,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": []
+  },
+  {
+    "route": "/admin/health",
+    "characters": 554,
+    "rows": 0,
+    "buttons": 0,
+    "actions": [],
+    "states": [
+      "error",
+      "error",
+      "error"
+    ]
+  },
+  {
+    "route": "/admin/audit",
+    "characters": 2903,
+    "rows": 20,
+    "buttons": 1,
+    "actions": [
+      "Export JSON"
+    ],
+    "states": [
+      "failed",
+      "failed",
+      "failed",
+      "failed",
+      "failed"
+    ]
+  },
+  {
+    "route": "/admin/settings",
+    "characters": 1071,
+    "rows": 0,
+    "buttons": 2,
+    "actions": [],
+    "states": []
+  }
+]

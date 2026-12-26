@@ -1,0 +1,48 @@
+{
+  "red_to_grc": {
+    "/assets/profile": [
+      200,
+      16
+    ],
+    "/exercises/active": [
+      200,
+      "active"
+    ]
+  },
+  "blue_to_grc": {
+    "/assets/profile": [
+      200,
+      16
+    ],
+    "/exercises/active": [
+      200,
+      "active"
+    ]
+  },
+  "8001": 200,
+  "8002": 200,
+  "8003": 200,
+  "8090": 200,
+  "obligations_route": true,
+  "unauthenticated": 401,
+  "red_reads": {
+    "red/runs": [
+      200,
+      3
+    ],
+    "red/services": [
+      200,
+      4
+    ]
+  },
+  "blue_reads": {
+    "blue/incidents": [
+      200,
+      0
+    ],
+    "blue/alerts": [
+      200,
+      0
+    ]
+  }
+}

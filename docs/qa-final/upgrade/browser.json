@@ -1,0 +1,66 @@
+{
+  "responses": {
+    "8001 GET /health": 200,
+    "8002 GET /health": 200,
+    "8003 GET /health": 200,
+    "8002 GET /api/v1/red/services": 401,
+    "8003 GET /api/v1/blue/incidents": 200,
+    "8001 POST /api/v1/auth/login": 200,
+    "8001 GET /api/v1/exercises/active": 200,
+    "8001 GET /api/v1/regulations/frameworks": 200,
+    "8001 GET /api/v1/regulations/documents": 200,
+    "8001 GET /api/v1/regulations/documents/{id}/obligations": 200,
+    "8001 GET /api/v1/ai-models": 200,
+    "8002 GET /api/v1/red/runs": 401,
+    "8003 GET /api/v1/blue/alerts": 200,
+    "8003 GET /api/v1/blue/metrics": 200,
+    "8001 GET /api/v1/ai-models/{id}": 200,
+    "8001 GET /api/v1/assets/profile": 200,
+    "8001 GET /api/v1/risks": 200,
+    "8001 POST /api/v1/auth/logout": 204
+  },
+  "failed_requests": {
+    "/health": "net::ERR_ABORTED"
+  },
+  "page_errors": 0,
+  "console_errors": 8,
+  "login": 200,
+  "indexed_documents": 7,
+  "obligation_counts": {
+    "EG-PDPL": 0,
+    "NIST-800-30": 0,
+    "NIST-800-53": 0,
+    "GDPR": 0,
+    "PCI-DSS": 0,
+    "ISO-42001": 0,
+    "ISO-27001": 0
+  },
+  "empty_state_visible": true,
+  "rendered_framework": "EG-PDPL",
+  "models_with_new_keys": 4,
+  "legacy_models_with_empty_defaults": 4,
+  "rendered_governance_fields": [
+    "autonomy_privilege_limits",
+    "privacy_compliance",
+    "data_minimisation"
+  ],
+  "/assets/profile": 16,
+  "/ai-models": 4,
+  "/admin/assets": {
+    "rows": 16,
+    "error": false,
+    "loading": false
+  },
+  "/grc/risks": {
+    "rows": 2,
+    "error": false,
+    "loading": false
+  },
+  "/blue/incidents": {
+    "rows": 0,
+    "error": false,
+    "loading": false
+  },
+  "logout": 204,
+  "revoked_session_status": 401
+}

@@ -1,0 +1,285 @@
+{
+  "after_isolated_grc_restart": {
+    "tables": [
+      [
+        "assets",
+        15
+      ],
+      [
+        "findings",
+        1
+      ],
+      [
+        "incidents",
+        5
+      ],
+      [
+        "approval_events",
+        4
+      ],
+      [
+        "BIA",
+        1
+      ],
+      [
+        "reviews",
+        1
+      ]
+    ],
+    "finding_severity_sarif_version_runs_inherent_residual": [
+      [
+        "45fbc983-57ba-4d40-a397-d3fcb9cc1a52",
+        "high",
+        "2.1.0",
+        1,
+        20,
+        20
+      ]
+    ],
+    "exercise_status_and_matching_incidents": [
+      [
+        "ended",
+        5
+      ]
+    ],
+    "approvals": [
+      [
+        "APPROVED",
+        2
+      ]
+    ],
+    "audit": [
+      [
+        "aar.generated",
+        1
+      ],
+      [
+        "aar.requested",
+        1
+      ],
+      [
+        "ai_model.registered",
+        4
+      ],
+      [
+        "approval.approved",
+        2
+      ],
+      [
+        "approval.submitted",
+        2
+      ],
+      [
+        "asset.fixture_loaded",
+        1
+      ],
+      [
+        "bia.created",
+        1
+      ],
+      [
+        "compliance.requirement_created",
+        1
+      ],
+      [
+        "csirt.member_added",
+        7
+      ],
+      [
+        "exercise.created",
+        1
+      ],
+      [
+        "exercise.ended",
+        1
+      ],
+      [
+        "finding.rejected",
+        1
+      ],
+      [
+        "finding.submitted",
+        1
+      ],
+      [
+        "incident.received",
+        5
+      ],
+      [
+        "regulation.index_failed",
+        1
+      ],
+      [
+        "regulation.query",
+        2
+      ],
+      [
+        "regulation.uploaded",
+        1
+      ],
+      [
+        "risk.inherent_increased",
+        1
+      ],
+      [
+        "treatment.created",
+        1
+      ],
+      [
+        "treatment.optimized",
+        1
+      ],
+      [
+        "user.created",
+        4
+      ]
+    ]
+  },
+  "checkout_rag": {
+    "framework_index": [
+      [
+        "ISO-27001",
+        "indexed"
+      ],
+      [
+        "ISO-42001",
+        "indexed"
+      ],
+      [
+        "PCI-DSS",
+        "indexed"
+      ],
+      [
+        "GDPR",
+        "indexed"
+      ],
+      [
+        "NIST-800-53",
+        "indexed"
+      ],
+      [
+        "NIST-800-30",
+        "indexed"
+      ],
+      [
+        "EG-PDPL",
+        "indexed"
+      ],
+      [
+        "OTHER",
+        "indexed"
+      ]
+    ],
+    "requirements": [
+      [
+        "EG-PDPL",
+        12
+      ],
+      [
+        "GDPR",
+        25
+      ],
+      [
+        "ISO-27001",
+        116
+      ],
+      [
+        "ISO-42001",
+        38
+      ],
+      [
+        "NIST-800-30",
+        15
+      ],
+      [
+        "NIST-800-53",
+        50
+      ],
+      [
+        "OTHER",
+        2
+      ],
+      [
+        "PCI-DSS",
+        63
+      ]
+    ],
+    "policy": [
+      [
+        "policy",
+        "draft"
+      ],
+      [
+        "standard",
+        "draft"
+      ],
+      [
+        "sop",
+        "draft"
+      ]
+    ],
+    "mappings": [
+      [
+        "partial",
+        "proposed"
+      ]
+    ],
+    "audit": [
+      [
+        "policy.generated",
+        1
+      ],
+      [
+        "regulation.baseline_indexed",
+        7
+      ],
+      [
+        "regulation.indexed",
+        1
+      ],
+      [
+        "regulation.query",
+        1
+      ],
+      [
+        "regulation.uploaded",
+        1
+      ]
+    ]
+  },
+  "blue": {
+    "alerts": 9,
+    "sources": {
+      "R-NET-003": 1,
+      "R-WEB-004": 1,
+      "R-WEB-005": 1,
+      "R-LNX-006": 1,
+      "R-AUTH-001": 1,
+      "ML": 3,
+      "R-AD-002": 1
+    },
+    "xai_top_features_present": 9,
+    "techniques": [
+      "T1053.003",
+      "T1059.004",
+      "T1071",
+      "T1071.004",
+      "T1110.003",
+      "T1190",
+      "T1543.002",
+      "T1548.003",
+      "T1557.002",
+      "T1558.003"
+    ],
+    "incidents": 8,
+    "delivery": {
+      "201": 5,
+      "not sent: the affected address is not a registered asset": 3
+    },
+    "statuses": {
+      "pending_approval": 4,
+      "failed": 3,
+      "executed": 1
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "scope": "disposable image on 18104",
+  "upload": 202,
+  "index": "indexed",
+  "obligations": 200,
+  "rendered": 4,
+  "citations": [
+    {
+      "type": "obligation",
+      "clause_id": "Article 1",
+      "page_start": 1,
+      "page_end": 1,
+      "duty": "review access logs weekly."
+    },
+    {
+      "type": "obligation",
+      "clause_id": "Article 1",
+      "page_start": 1,
+      "page_end": 1,
+      "duty": "review the access control register every month."
+    },
+    {
+      "type": "obligation",
+      "clause_id": "Article 2",
+      "page_start": 1,
+      "page_end": 1,
+      "duty": "retain access records for 90 days."
+    },
+    {
+      "type": "obligation",
+      "clause_id": "Article 2",
+      "page_start": 1,
+      "page_end": 1,
+      "duty": "identify its reviewer, time and scope."
+    }
+  ]
+}
