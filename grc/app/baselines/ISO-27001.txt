@@ -1,0 +1,120 @@
+# ISO/IEC 27001:2022 clauses 4-10 and Annex A
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+4.1 | Organisational context | Determine internal and external issues that affect the security management system.
+4.2 | Interested parties | Identify interested parties and their security requirements.
+4.3 | Scope | Define and document the boundaries of the management system.
+4.4 | Management system | Establish, maintain and improve the information security management system.
+5.1 | Leadership | Top management demonstrates commitment and provides resources.
+5.2 | Security policy | Establish an information security policy and communicate it.
+5.3 | Roles and authorities | Assign and communicate security responsibilities.
+6.1 | Risks and opportunities | Run a repeatable risk assessment and treatment process.
+6.2 | Security objectives | Set measurable objectives and plan how to reach them.
+6.3 | Planning of changes | Make changes to the management system in a planned way.
+7.1 | Resources | Provide the resources the management system needs.
+7.2 | Competence | Ensure people doing security work are competent.
+7.3 | Awareness | Make staff aware of the policy and their contribution.
+7.4 | Communication | Decide what security matters are communicated, when and to whom.
+7.5 | Documented information | Control the creation, update and protection of documentation.
+8.1 | Operational control | Plan and control the processes that meet security requirements.
+8.2 | Risk assessment operation | Reassess risks at planned intervals and after significant change.
+8.3 | Risk treatment operation | Implement the risk treatment plan.
+9.1 | Monitoring and measurement | Measure security performance and effectiveness.
+9.2 | Internal audit | Audit the management system at planned intervals.
+9.3 | Management review | Top management reviews the system at planned intervals.
+10.1 | Continual improvement | Improve suitability and effectiveness continually.
+10.2 | Nonconformity and corrective action | Correct nonconformities and remove their causes.
+A.5.1 | Security policies | Approve, publish and review security policies.
+A.5.2 | Security roles | Define and allocate security roles.
+A.5.3 | Segregation of duties | Separate conflicting duties.
+A.5.4 | Management responsibilities | Managers require staff to follow security policy.
+A.5.5 | Authority contact | Keep contact with relevant authorities.
+A.5.6 | Special interest groups | Keep contact with security communities.
+A.5.7 | Threat intelligence | Collect and analyse threat information.
+A.5.8 | Security in projects | Address security in project management.
+A.5.9 | Asset inventory | Maintain an inventory of information and assets with owners.
+A.5.10 | Acceptable use | Define acceptable use of information and assets.
+A.5.11 | Return of assets | Recover assets when employment or contracts end.
+A.5.12 | Classification | Classify information by protection need.
+A.5.13 | Labelling | Label information according to its classification.
+A.5.14 | Information transfer | Protect information in transfer.
+A.5.15 | Access control | Set access rules based on business need.
+A.5.16 | Identity management | Manage identities through their life cycle.
+A.5.17 | Authentication information | Control issue and handling of credentials.
+A.5.18 | Access rights | Provision, review and remove access rights.
+A.5.19 | Supplier relationships | Manage security risk from suppliers.
+A.5.20 | Supplier agreements | Put security requirements in supplier contracts.
+A.5.21 | ICT supply chain | Manage risk in the ICT supply chain.
+A.5.22 | Supplier monitoring | Monitor and review supplier services and changes.
+A.5.23 | Cloud services | Manage acquisition, use and exit of cloud services.
+A.5.24 | Incident planning | Prepare incident management roles and procedures.
+A.5.25 | Event assessment | Decide whether security events are incidents.
+A.5.26 | Incident response | Respond to incidents following documented procedures.
+A.5.27 | Learning from incidents | Use incident lessons to strengthen controls.
+A.5.28 | Evidence collection | Collect and preserve evidence.
+A.5.29 | Security during disruption | Keep protection in place during disruption.
+A.5.30 | ICT continuity readiness | Plan and test ICT readiness against continuity objectives.
+A.5.31 | Legal requirements | Identify legal, regulatory and contractual obligations.
+A.5.32 | Intellectual property | Protect intellectual property rights.
+A.5.33 | Records protection | Protect records from loss and tampering.
+A.5.34 | Privacy and PII | Protect personal data as law and contracts require.
+A.5.35 | Independent review | Have security reviewed independently.
+A.5.36 | Policy compliance | Check compliance with policies and standards.
+A.5.37 | Operating procedures | Document operating procedures.
+A.6.1 | Screening | Screen candidates proportionately before hiring.
+A.6.2 | Employment terms | State security duties in employment terms.
+A.6.3 | Training | Give security awareness, education and training.
+A.6.4 | Disciplinary process | Act on policy violations through a formal process.
+A.6.5 | Termination duties | Keep duties that survive termination or role change.
+A.6.6 | Confidentiality agreements | Use and review non-disclosure agreements.
+A.6.7 | Remote working | Protect information handled remotely.
+A.6.8 | Event reporting | Give staff a way to report security events quickly.
+A.7.1 | Physical perimeters | Define secured physical areas.
+A.7.2 | Physical entry | Control entry to secured areas.
+A.7.3 | Securing offices | Protect offices, rooms and facilities.
+A.7.4 | Physical monitoring | Monitor premises for unauthorised access.
+A.7.5 | Environmental threats | Protect against physical and environmental threats.
+A.7.6 | Working in secure areas | Set rules for work in secure areas.
+A.7.7 | Clear desk and screen | Require clear desks and locked screens.
+A.7.8 | Equipment siting | Site and protect equipment.
+A.7.9 | Off-premises assets | Protect assets outside the premises.
+A.7.10 | Storage media | Manage media through acquisition, use and disposal.
+A.7.11 | Supporting utilities | Protect against utility failures.
+A.7.12 | Cabling security | Protect power and data cabling.
+A.7.13 | Equipment maintenance | Maintain equipment correctly.
+A.7.14 | Secure disposal | Erase data before disposal or reuse.
+A.8.1 | Endpoint devices | Protect information on user devices.
+A.8.2 | Privileged access | Restrict and manage privileged rights.
+A.8.3 | Information access restriction | Restrict access to information and functions.
+A.8.4 | Source code access | Control access to source code and tools.
+A.8.5 | Secure authentication | Use secure authentication technology.
+A.8.6 | Capacity management | Monitor and plan capacity.
+A.8.7 | Malware protection | Protect against malware.
+A.8.8 | Vulnerability management | Find, assess and treat technical vulnerabilities.
+A.8.9 | Configuration management | Define, implement and monitor secure configurations.
+A.8.10 | Information deletion | Delete information no longer required.
+A.8.11 | Data masking | Mask data according to policy and law.
+A.8.12 | Data leakage prevention | Detect and prevent unauthorised disclosure.
+A.8.13 | Backup | Keep and test backups.
+A.8.14 | Redundancy | Provide redundancy to meet availability needs.
+A.8.15 | Logging | Record, protect and analyse logs.
+A.8.16 | Monitoring activities | Monitor systems for anomalous behaviour.
+A.8.17 | Clock synchronisation | Synchronise clocks to approved time sources.
+A.8.18 | Privileged utilities | Restrict utilities that can override controls.
+A.8.19 | Software installation | Control software installed on operational systems.
+A.8.20 | Network security | Secure and manage networks.
+A.8.21 | Network service security | Define and monitor security of network services.
+A.8.22 | Network segregation | Separate groups of services, users and systems.
+A.8.23 | Web filtering | Control access to external websites.
+A.8.24 | Cryptography | Set rules for cryptography and key management.
+A.8.25 | Secure development life cycle | Apply security rules to development.
+A.8.26 | Application requirements | Specify application security requirements.
+A.8.27 | Secure architecture | Apply secure engineering principles.
+A.8.28 | Secure coding | Apply secure coding practices.
+A.8.29 | Security testing | Test security in development and acceptance.
+A.8.30 | Outsourced development | Direct and review outsourced development.
+A.8.31 | Environment separation | Separate development, test and production.
+A.8.32 | Change management | Manage changes through a controlled process.
+A.8.33 | Test information | Protect data used for testing.
+A.8.34 | Audit testing | Plan audit tests so operations are not disrupted.

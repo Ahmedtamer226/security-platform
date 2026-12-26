@@ -1,0 +1,54 @@
+# NIST SP 800-53 Rev. 5 selected base controls
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+AC-1 | Access control policy | Document and review access control policy and procedures.
+AC-2 | Account management | Create, review, disable and remove accounts under control.
+AC-3 | Access enforcement | Enforce approved authorisations.
+AC-4 | Information flow enforcement | Control information flows between systems.
+AC-6 | Least privilege | Allow only the access tasks require.
+AC-7 | Unsuccessful logons | Limit failed logon attempts.
+AC-17 | Remote access | Authorise and control remote access.
+AT-2 | Awareness training | Train users on security and privacy.
+AU-2 | Event logging | Decide which events are logged.
+AU-6 | Audit review | Review and analyse audit records.
+AU-9 | Audit protection | Protect audit records and tools.
+AU-12 | Audit record generation | Generate audit records on system components.
+CA-2 | Control assessments | Assess whether controls work.
+CA-7 | Continuous monitoring | Monitor security continuously.
+CA-8 | Penetration testing | Test systems by simulated attack.
+CM-2 | Baseline configuration | Maintain baseline configurations.
+CM-6 | Configuration settings | Enforce secure settings.
+CM-7 | Least functionality | Disable unneeded functions and services.
+CM-8 | Component inventory | Keep an inventory of system components.
+CP-2 | Contingency plan | Plan for continuity of operations.
+CP-9 | System backup | Back up information and test recovery.
+CP-10 | Recovery | Restore the system to a known state.
+IA-2 | User authentication | Identify and authenticate organisational users.
+IA-5 | Authenticator management | Manage passwords, keys and tokens.
+IR-4 | Incident handling | Detect, contain, eradicate and recover from incidents.
+IR-5 | Incident monitoring | Track and document incidents.
+IR-6 | Incident reporting | Report incidents within defined times.
+IR-8 | Incident response plan | Maintain an incident response plan.
+MA-2 | Controlled maintenance | Schedule and record maintenance.
+MP-6 | Media sanitisation | Sanitise media before disposal or reuse.
+PE-3 | Physical access control | Control physical access.
+PL-2 | Security and privacy plans | Document system security and privacy plans.
+PM-9 | Risk management strategy | Set an organisation-wide risk strategy.
+PS-3 | Personnel screening | Screen people before granting access.
+PT-2 | Authority to process PII | Limit processing to what is authorised.
+RA-3 | Risk assessment | Assess risk and keep the assessment current.
+RA-5 | Vulnerability monitoring | Scan for and remediate vulnerabilities.
+SA-8 | Security engineering principles | Apply engineering principles in design.
+SA-11 | Developer testing | Require developers to test security.
+SC-5 | Denial of service protection | Protect against denial of service.
+SC-7 | Boundary protection | Monitor and control communications at boundaries.
+SC-8 | Transmission protection | Protect information in transit.
+SC-13 | Cryptographic protection | Use approved cryptography.
+SC-28 | Data at rest | Protect stored information.
+SI-2 | Flaw remediation | Correct flaws and install updates.
+SI-3 | Malicious code protection | Detect and block malicious code.
+SI-4 | System monitoring | Monitor for attacks and unauthorised use.
+SI-10 | Input validation | Check the validity of inputs.
+SR-3 | Supply chain controls | Manage supply chain weaknesses.
+SR-6 | Supplier assessment | Review supplier risk.

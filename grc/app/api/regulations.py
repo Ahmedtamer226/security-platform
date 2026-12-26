@@ -46,7 +46,7 @@ def upload_document(
     document_version: Annotated[str | None, Form(max_length=64)] = None,
     publication_date: Annotated[str | None, Form(pattern=DATE_PATTERN)] = None,
     access_level: Annotated[str, Form()] = "internal",
-    principal: Principal = Depends(require(Perm.REGULATION_MANAGE)),
+    principal: Principal = Depends(require(Perm.REGULATION_UPLOAD)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     settings = request.app.state.settings
@@ -93,7 +93,19 @@ def get_document(
     return rag.document_to_dict(rag.get_document(db, principal, document_id))
 
 
-@router.get("/documents/{document_id}/file", summary="Download the original PDF")
+@router.get(
+    "/documents/{document_id}/obligations",
+    summary="Structured obligations (actor, duty, type) with page citations",
+)
+def document_obligations(
+    document_id: str,
+    principal: Principal = Depends(require(Perm.REGULATION_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    return rag.document_obligations(db, principal, document_id)
+
+
+@router.get("/documents/{document_id}/file", summary="Download the indexed source file")
 def download_document(
     request: Request,
     document_id: str,
@@ -105,7 +117,7 @@ def download_document(
     db.commit()
     return FileResponse(
         request.app.state.settings.uploads_dir / doc.stored_filename,
-        media_type="application/pdf",
+        media_type="text/plain" if doc.stored_filename.endswith(".txt") else "application/pdf",
         filename=doc.original_filename,  # sent as attachment
     )
 

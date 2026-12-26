@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -28,6 +29,7 @@ from app.config import Settings, load_settings
 from app.core.middleware import RequestContextMiddleware, configure_logging
 from app.database.init_db import create_schema, seed
 from app.database.session import build_engine, build_session_factory
+from app.modules.regulatory_rag import baselines
 from app.modules.regulatory_rag.backends import build_backends
 from app.services import user_service
 
@@ -43,7 +45,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.auto_create_schema:
             create_schema(engine)
         seed(session_factory, settings)
+        stop = threading.Event()
+
+        def load_baselines() -> None:
+            # In the background with retries: the embedding model may still be starting.
+            while baselines.load(session_factory, app.state.rag, settings):
+                if stop.wait(30):
+                    return
+
+        loader = None
+        if settings.seed_baselines:
+            loader = threading.Thread(target=load_baselines, name="baselines", daemon=True)
+            loader.start()
+        app.state.baseline_loader = loader
         yield
+        stop.set()
+        if loader is not None:
+            loader.join(timeout=10)
         engine.dispose()
 
     app = FastAPI(
@@ -67,7 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,  # bearer tokens in headers, no cookies
     )

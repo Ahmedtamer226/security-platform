@@ -31,7 +31,7 @@ from app.core.authentication import Principal
 from app.core.exceptions import APIError, not_found, schema_error
 from app.core.permissions import Role
 from app.models.regulatory import RegulatoryChunk, RegulatoryDocument
-from app.modules.regulatory_rag import catalog, extraction, guard
+from app.modules.regulatory_rag import catalog, extraction, guard, obligations
 from app.modules.regulatory_rag.backends import BackendUnavailable, RagBackends, StoredVector
 from app.modules.regulatory_rag.pdf_security import PdfRejected, validate_pdf
 from app.schemas.common import format_utc, utcnow
@@ -331,6 +331,41 @@ def get_chunk(db: Session, principal: Principal, chunk_id: str) -> dict:
     if chunk is None or doc is None or not _can_see(principal, doc):
         raise not_found("Unknown chunk_id", "chunk_id")
     return {**_citation(chunk, doc, None, None), "text": chunk.text}
+
+
+def document_obligations(db: Session, principal: Principal, document_id: str) -> dict:
+    """M08-02: structured obligations of an indexed document, with clause and page."""
+    doc = get_document(db, principal, document_id)
+    if doc.status != "indexed":
+        raise APIError(409, "conflict", "The document is not indexed yet")
+    clauses: dict[str, list[RegulatoryChunk]] = {}
+    for chunk in db.scalars(
+        select(RegulatoryChunk)
+        .where(RegulatoryChunk.document_id == document_id)
+        .order_by(RegulatoryChunk.ordinal)
+    ):
+        clauses.setdefault(chunk.clause_id or f"page {chunk.page_start}", []).append(chunk)
+    items = []
+    for clause_id, chunks in clauses.items():
+        for found in obligations.extract(obligations.join_chunks([c.text for c in chunks])):
+            items.append(
+                {
+                    **found,
+                    "clause_id": clause_id,
+                    "article_number": chunks[0].article_number,
+                    "page_start": chunks[0].page_start,
+                    "page_end": chunks[-1].page_end,
+                    "chunk_id": chunks[0].chunk_id,
+                }
+            )
+    return {
+        "document_id": doc.document_id,
+        "title": doc.title,
+        "framework_id": doc.framework_id,
+        "method": "rule-based sentence extraction",
+        "note": "Extracted automatically from the indexed text; check each against the page.",
+        "obligations": items,
+    }
 
 
 # ------------------------------------------------------------------------ retrieval

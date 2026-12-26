@@ -27,3 +27,7 @@ class RiskUpdate(ApiModel):
             if not 1 <= len(control) <= 200:
                 raise ValueError("each existing control must be 1-200 characters")
         return self
+
+
+class MethodologySelect(ApiModel):
+    methodology: str = Field(min_length=1, max_length=64)

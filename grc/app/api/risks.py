@@ -17,11 +17,16 @@ from app.models.asset import Asset
 from app.models.audit import AuditEvent
 from app.models.finding import Finding
 from app.models.risk import RiskItem
-from app.modules.risk_engine import dashboard, methodologies
-from app.modules.risk_engine.service import context_for, event_to_dict, risk_to_dict
+from app.modules.risk_engine import dashboard, methodologies, threat_model
+from app.modules.risk_engine.service import (
+    context_for,
+    event_to_dict,
+    risk_to_dict,
+    select_methodology,
+)
 from app.repositories import risks as risk_repo
 from app.schemas.common import UUID4_PATTERN, format_utc, utcnow
-from app.schemas.risk import RiskUpdate
+from app.schemas.risk import MethodologySelect, RiskUpdate
 
 router = APIRouter(prefix="/api/v1", tags=["risks", "audit"])
 
@@ -95,12 +100,40 @@ def list_methodologies(request: Request, _: Principal = Depends(require(Perm.RIS
     return {
         "active": active,
         "items": [
-            {"id": m.id, "name": m.name, "description": m.description, "active": m.id == active}
+            {
+                "id": m.id,
+                "name": m.name,
+                "description": m.description,
+                "weights": m.weights,
+                "active": m.id == active,
+            }
             for m in methodologies.REGISTRY.values()
         ],
-        "note": "Models inspired by ISO/IEC 27005, NIST SP 800-30 and OCTAVE Allegro; "
-        "not the official formulas of those documents.",
+        "note": "Models inspired by ISO/IEC 27005, NIST SP 800-30, OCTAVE Allegro, CRAMM, "
+        "MEHARI and EBIOS RM; not the official formulas of those methods.",
     }
+
+
+@router.get("/threat-model", summary="STRIDE threats and SPOFs from the architecture graph")
+def get_threat_model(
+    asset_id: Annotated[str | None, Query(pattern=UUID4_PATTERN)] = None,
+    _: Principal = Depends(require(Perm.RISK_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    return threat_model.build(db, asset_id)
+
+
+@router.post(
+    "/threat-model/{asset_id}/ai-suggestions",
+    summary="AI-suggested extra threats for one asset (stores nothing)",
+)
+def suggest_threats(
+    request: Request,
+    asset_id: str,
+    principal: Principal = Depends(require(Perm.RISK_WRITE)),
+    db: Session = Depends(get_db),
+) -> dict:
+    return threat_model.suggest(db, request.app.state.rag, principal, asset_id)
 
 
 @router.get("/risks/{risk_id}/compare", summary="Assess one risk with every methodology")
@@ -126,6 +159,35 @@ def compare_methodologies(
         },
         "assessments": methodologies.compare(ctx),
     }
+
+
+@router.put("/risks/{risk_id}/methodology", summary="Select the methodology that scores a risk")
+def set_methodology(
+    risk_id: str,
+    body: MethodologySelect,
+    principal: Principal = Depends(require(Perm.RISK_WRITE)),
+    db: Session = Depends(get_db),
+) -> dict:
+    risk = _risk_or_404(db, risk_id)
+    finding = db.get(Finding, risk.finding_id) if risk.finding_id else None
+    asset = db.get(Asset, risk.asset_id)
+    if finding is None or asset is None:
+        raise APIError(422, "schema_invalid", "Only finding-based risks can be rescored")
+    if body.methodology not in methodologies.REGISTRY:
+        raise APIError(422, "schema_invalid", "Unknown methodology", "methodology")
+    if body.methodology != risk.methodology:
+        previous = risk.methodology
+        select_methodology(db, risk, finding, asset, body.methodology)
+        audit.record(
+            db,
+            principal.audit_actor,
+            "risk.methodology_selected",
+            "risk",
+            risk_id,
+            details={"from": previous, "to": body.methodology},
+        )
+        db.commit()
+    return risk_to_dict(risk)
 
 
 @router.get("/dashboard/risk", summary="Executive risk dashboard data")

@@ -95,6 +95,10 @@ class Iso27005Inspired:
     """Likelihood x consequence. Unchanged from Phase 1 so stored risks stay reproducible."""
 
     id = scoring.METHODOLOGY  # "iso27005_inspired_v1"
+    weights = {
+        "likelihood": "CVSS band 1-5, +1 for network attack vector",
+        "impact_by_tier": {t: scoring.impact_for_tier(t) for t in (1, 2, 3, 4)},
+    }
     name = "ISO/IEC 27005-inspired (likelihood x consequence)"
     description = (
         "Likelihood from the verified finding's CVSS band (+1 if network-reachable); "
@@ -147,6 +151,7 @@ class Nist80030Inspired:
     """Overall likelihood combines likelihood of initiation and of adverse impact."""
 
     id = "nist800_30_inspired_v1"
+    weights = {"initiation": 0.5, "adverse_impact": 0.5, "spof_impact_uplift": 1}
     name = "NIST SP 800-30-inspired (threat initiation x adverse impact)"
     description = (
         "Likelihood of initiation from exposure and proof of exploit; likelihood of "
@@ -203,6 +208,7 @@ class OctaveAllegroInspired:
     """Weighted impact areas -> relative risk score; probability from exploit evidence."""
 
     id = "octave_allegro_inspired_v1"
+    weights = {"impact_areas": OCTAVE_AREA_WEIGHTS}
     name = "OCTAVE Allegro-inspired (weighted impact areas)"
     description = (
         "Impact from five ranked impact areas (reputation, financial, productivity, "
@@ -260,8 +266,148 @@ class OctaveAllegroInspired:
         )
 
 
+# --------------------------------------------------------------------------- CRAMM
+
+_REGULATED = {"PCI-DSS", "GDPR", "EG-PDPL"}
+
+
+def _regulated(ctx: RiskContext) -> int:
+    return 1 if set(ctx.applicable_standards) & _REGULATED else 0
+
+
+class CrammInspired:
+    """Asset value, threat and vulnerability -> measure of risk."""
+
+    id = "cramm_inspired_v1"
+    name = "CRAMM-inspired (asset value x threat x vulnerability)"
+    description = (
+        "Asset value from tier, +1 for regulated data; likelihood from a weighted threat "
+        "(attack vector) and vulnerability (CVSS band) level. Rating from the sum."
+    )
+    weights = {
+        "threat": 0.4,
+        "vulnerability": 0.6,
+        "threat_by_attack_vector": {"N": 5, "A": 4, "L": 3, "P": 2},
+        "regulated_data_value_uplift": 1,
+    }
+
+    def rating(self, likelihood: int, impact: int) -> str:
+        total = likelihood + impact
+        return (
+            "critical" if total >= 9 else "high" if total >= 7
+            else "medium" if total >= 5 else "low"
+        )
+
+    def assess(self, ctx: RiskContext) -> Assessment:
+        vector = parse_vector(ctx.cvss_vector)["AV"]
+        threat = self.weights["threat_by_attack_vector"][vector]
+        vulnerability = _cvss_level(ctx.cvss_score)
+        likelihood = _clamp(int(0.4 * threat + 0.6 * vulnerability + 0.5))
+        impact = _clamp(scoring.impact_for_tier(ctx.criticality_tier) + _regulated(ctx))
+        return Assessment(
+            methodology=self.id,
+            likelihood=likelihood,
+            impact=impact,
+            rating=self.rating(likelihood, impact),
+            explanation={
+                "threat": threat,
+                "vulnerability": vulnerability,
+                "asset_value": impact,
+                "weights": self.weights,
+            },
+        )
+
+
+# --------------------------------------------------------------------------- MEHARI
+
+
+class MehariInspired:
+    """Seriousness from intrinsic impact and potentiality (ease of exploitation)."""
+
+    id = "mehari_inspired_v1"
+    name = "MEHARI-inspired (potentiality x intrinsic impact)"
+    description = (
+        "Potentiality starts at 1 and gains a point for each exposure factor; intrinsic "
+        "impact comes from the tier. Maximum-impact scenarios are never rated below high."
+    )
+    weights = {"network": 1, "low_complexity": 1, "no_privileges": 1, "cvss_7_or_more": 1}
+
+    def rating(self, likelihood: int, impact: int) -> str:
+        if impact >= 4 and likelihood >= 4:
+            return "critical"
+        if impact == 5 and likelihood >= 2:
+            return "high"
+        return scoring.rate(likelihood * impact)
+
+    def assess(self, ctx: RiskContext) -> Assessment:
+        v = parse_vector(ctx.cvss_vector)
+        factors = {
+            "network": v["AV"] == "N",
+            "low_complexity": v["AC"] == "L",
+            "no_privileges": v["PR"] == "N",
+            "cvss_7_or_more": ctx.cvss_score >= 7.0,
+        }
+        likelihood = _clamp(1 + sum(self.weights[k] for k, hit in factors.items() if hit))
+        impact = scoring.impact_for_tier(ctx.criticality_tier)
+        return Assessment(
+            methodology=self.id,
+            likelihood=likelihood,
+            impact=impact,
+            rating=self.rating(likelihood, impact),
+            explanation={"exposure_factors": factors, "weights": self.weights},
+        )
+
+
+# --------------------------------------------------------------------------- EBIOS
+
+
+class EbiosInspired:
+    """Gravity of the feared event and likelihood of the operational scenario."""
+
+    id = "ebios_rm_inspired_v1"
+    name = "EBIOS RM-inspired (gravity x scenario likelihood, 4x4)"
+    description = (
+        "Both scales are 1-4. Likelihood from how easy the scenario is; gravity from the "
+        "tier, +1 for regulated data. Rating: acceptable, tolerable or unacceptable bands."
+    )
+    weights = {"network": 1, "low_complexity": 1, "no_privileges_or_user_action": 1}
+
+    def rating(self, likelihood: int, impact: int) -> str:
+        total = likelihood + impact
+        return (
+            "critical" if total >= 8 else "high" if total >= 6
+            else "medium" if total >= 4 else "low"
+        )
+
+    def assess(self, ctx: RiskContext) -> Assessment:
+        v = parse_vector(ctx.cvss_vector)
+        factors = {
+            "network": v["AV"] == "N",
+            "low_complexity": v["AC"] == "L",
+            "no_privileges_or_user_action": v["PR"] == "N" and v["UI"] == "N",
+        }
+        likelihood = min(4, 1 + sum(self.weights[k] for k, hit in factors.items() if hit))
+        base = {1: 4, 2: 3, 3: 2, 4: 1}[ctx.criticality_tier]
+        impact = min(4, base + _regulated(ctx))
+        return Assessment(
+            methodology=self.id,
+            likelihood=likelihood,
+            impact=impact,
+            rating=self.rating(likelihood, impact),
+            explanation={"scenario_factors": factors, "gravity": impact, "weights": self.weights},
+        )
+
+
 REGISTRY: dict[str, Methodology] = {
-    m.id: m for m in (Iso27005Inspired(), Nist80030Inspired(), OctaveAllegroInspired())
+    m.id: m
+    for m in (
+        Iso27005Inspired(),
+        Nist80030Inspired(),
+        OctaveAllegroInspired(),
+        CrammInspired(),
+        MehariInspired(),
+        EbiosInspired(),
+    )
 }
 DEFAULT_METHODOLOGY = Iso27005Inspired.id
 

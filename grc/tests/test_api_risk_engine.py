@@ -25,7 +25,7 @@ def _risk_for(client, finding_id: str) -> dict:
 def test_methodologies_listed_with_active_default(app_client) -> None:
     body = app_client.get("/api/v1/risk-methodologies", headers=_admin(app_client)).json()
     assert body["active"] == "iso27005_inspired_v1"
-    assert len(body["items"]) == 3 and sum(i["active"] for i in body["items"]) == 1
+    assert len(body["items"]) == 6 and sum(i["active"] for i in body["items"]) == 1
     assert "not the official formulas" in body["note"]
 
 
@@ -55,7 +55,7 @@ def test_configured_methodology_is_used_and_stored(app_factory) -> None:
 def test_dashboard_before_and_after_containment(app_client) -> None:
     headers = _admin(app_client)
     empty = app_client.get("/api/v1/dashboard/risk", headers=headers).json()
-    assert empty["summary"]["total_assets"] == 13 and empty["summary"]["tier1_assets"] == 4
+    assert empty["summary"]["total_assets"] == 15 and empty["summary"]["tier1_assets"] == 5
     assert empty["summary"]["total_risks"] == 0 and empty["trend"] == []
 
     finding = _post_finding(app_client)
@@ -90,7 +90,7 @@ def test_stride_view(app_client) -> None:
 def test_spof_report(app_client) -> None:
     body = app_client.get("/api/v1/risk-analysis/spof", headers=_admin(app_client)).json()
     top = body["items"][0]
-    assert top["hostname"] == "core-sw01.corp.lab" and top["transitive_dependent_count"] == 12
+    assert top["hostname"] == "core-sw01.corp.lab" and top["transitive_dependent_count"] == 13
     assert "Redundancy is not modeled" in body["note"]
 
 
@@ -125,3 +125,20 @@ def test_register_edits_permissions_and_closing(app_client) -> None:
 
 def test_red_cannot_read_dashboard(app_client) -> None:
     assert app_client.get("/api/v1/dashboard/risk", headers=RED).status_code == 403
+
+
+def test_a_user_selects_the_methodology_of_a_risk(app_client) -> None:
+    finding = _post_finding(app_client)
+    risk = _risk_for(app_client, finding["finding_id"])
+    url = f"/api/v1/risks/{risk['risk_id']}/methodology"
+    admin = _admin(app_client)
+    body = {"methodology": "octave_allegro_inspired_v1"}
+    assert app_client.put(url, headers=RED, json=body).status_code == 403
+    assert app_client.put(url, headers=admin, json={"methodology": "nope"}).status_code == 422
+    for _ in range(2):  # selecting the same method again changes nothing
+        changed = app_client.put(url, headers=admin, json=body).json()
+    assert changed["methodology"] == body["methodology"]
+    assert changed["inherent"] == changed["residual"]
+    events = app_client.get(f"/api/v1/risks/{risk['risk_id']}/history", headers=admin).json()
+    assert [e["source_type"] for e in events["events"]] == ["finding", "methodology"]
+

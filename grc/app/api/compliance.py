@@ -16,6 +16,7 @@ from app.schemas.compliance import (
     MappingCreate,
     MappingReview,
     MappingUpdate,
+    RationaleRequest,
     RequirementCreate,
     StatusUpdate,
 )
@@ -95,6 +96,25 @@ def candidates(
     db: Session = Depends(get_db),
 ) -> dict:
     return svc.candidates(db, request.app.state.rag, requirement_id, target_framework_id)
+
+
+@router.post(
+    "/mappings/draft-rationale",
+    summary="AI-drafted rationale with clause quotes (stores nothing)",
+)
+def draft_rationale(
+    request: Request,
+    body: RationaleRequest,
+    principal: Principal = Depends(require(Perm.COMPLIANCE_WRITE)),
+    db: Session = Depends(get_db),
+) -> dict:
+    return svc.draft_rationale(
+        db,
+        request.app.state.rag,
+        principal,
+        body.source_requirement_id,
+        body.target_requirement_id,
+    )
 
 
 @router.get("/mappings")

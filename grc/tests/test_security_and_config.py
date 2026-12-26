@@ -95,7 +95,7 @@ def test_json_pointer() -> None:
 def test_assets_fixture_is_valid_and_covers_all_tiers() -> None:
     raw = json.loads((REPO_ROOT / "shared/fixtures/grc/assets.json").read_text())
     assets = [AssetCreate.model_validate(a) for a in raw["assets"]]
-    assert 10 <= len(assets) <= 15
+    assert 10 <= len(assets) <= 20  # includes the lab hosts Blue's telemetry names
     assert {a.criticality_tier for a in assets} == {1, 2, 3, 4}
     ids = {a.asset_id for a in assets}
     assert len(ids) == len(assets)

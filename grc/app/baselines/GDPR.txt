@@ -1,0 +1,29 @@
+# GDPR, Regulation (EU) 2016/679
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+Art. 5 | Processing principles | Process lawfully, fairly and transparently; limit purpose, data, retention; keep it accurate and secure; be accountable.
+Art. 6 | Lawful basis | Have a lawful basis before processing personal data.
+Art. 7 | Consent conditions | Be able to prove consent and allow its withdrawal.
+Art. 8 | Children's consent | Obtain parental authorisation for online services offered to young children.
+Art. 9 | Special categories | Do not process sensitive categories without a listed exception.
+Art. 12 | Transparent communication | Answer data subject requests clearly, normally within one month.
+Art. 13 | Notice at collection | Inform people when collecting their data from them.
+Art. 14 | Notice for indirect collection | Inform people when data comes from another source.
+Art. 15 | Access | Give data subjects access to their data.
+Art. 16 | Rectification | Correct inaccurate data without undue delay.
+Art. 17 | Erasure | Erase data when a ground applies, subject to exceptions.
+Art. 18 | Restriction | Restrict processing on request in defined cases.
+Art. 20 | Portability | Provide data in a portable format where applicable.
+Art. 21 | Objection | Honour objections, including to direct marketing.
+Art. 22 | Automated decisions | Safeguard people against solely automated decisions with significant effects.
+Art. 24 | Controller responsibility | Apply appropriate measures and be able to demonstrate compliance.
+Art. 25 | Protection by design and default | Build data protection into systems and default settings.
+Art. 28 | Processors | Use processors only under a binding contract with guarantees.
+Art. 30 | Records of processing | Keep records of processing activities.
+Art. 32 | Security of processing | Apply security appropriate to the risk, including resilience and testing.
+Art. 33 | Breach notification to authority | Notify the supervisory authority within 72 hours of becoming aware, unless risk is unlikely.
+Art. 34 | Breach notification to people | Tell affected people without undue delay when risk is high.
+Art. 35 | Impact assessment | Assess high-risk processing before starting it.
+Art. 37 | Data protection officer | Appoint a DPO where required.
+Art. 44 | International transfers | Transfer data abroad only under the chapter's safeguards.

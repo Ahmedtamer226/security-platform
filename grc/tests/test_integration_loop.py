@@ -79,3 +79,60 @@ def test_closed_loop_single_exercise(app_client) -> None:
         "aar.requested",
     } <= actions
     assert "finding.rejected" not in actions and "incident.rejected" not in actions
+
+
+def test_residual_follows_later_retest_and_rollback(app_client) -> None:
+    """M10-04: every revision moves residual risk, and a rollback gives it back."""
+    run_id = factories.STANDALONE_EXERCISE
+    target = next(
+        a
+        for a in app_client.get("/api/v1/assets/profile", headers=BLUE).json()
+        if a["hostname"] == "juice-shop.lab"
+    )
+    finding = factories.finding(asset_id=target["asset_id"], exercise_run_id=run_id)
+    assert app_client.post("/api/v1/findings", headers=RED, json=finding).status_code == 201
+    incident = factories.incident(
+        asset_id=target["asset_id"], exercise_run_id=run_id, related=[finding["finding_id"]]
+    )
+    from tests.test_api_gateway import _login
+
+    human = {"Authorization": f"Bearer {_login(app_client)}"}
+
+    def send(revision: int, status: str, retests: list) -> int:
+        body = {
+            **incident,
+            "revision": revision,
+            "containment_status": status,
+            "poc_retests": retests,
+        }
+        reply = app_client.post("/api/v1/incidents", headers=BLUE, json=body)
+        assert reply.status_code in (200, 201), reply.text
+        items = app_client.get(
+            f"/api/v1/risks?asset_id={target['asset_id']}", headers=human
+        ).json()["items"]
+        row = next(r for r in items if r["finding_id"] == finding["finding_id"])
+        return row["residual"]["score"]
+
+    patched = [
+        {
+            "poc_id": finding["poc"]["poc_id"],
+            "finding_id": finding["finding_id"],
+            "result": "patched",
+            "control_check": "passed",
+            "retested_at": "2026-12-14T09:06:00Z",
+        }
+    ]
+    assert send(1, "simulated", []) == 16  # a dry run changes nothing
+    assert send(2, "executed", []) == 8  # virtual patch: likelihood 4 -> 2
+    assert send(3, "executed", patched) == 4  # the later retest still counts: -> 1
+    assert send(4, "executed", patched) == 4  # and only once
+    assert send(5, "rolled_back", []) == 16
+    assert send(6, "executed", []) == 8
+    risks = app_client.get(f"/api/v1/risks?asset_id={target['asset_id']}", headers=human).json()
+    risk_id = next(
+        r["risk_id"] for r in risks["items"] if r["finding_id"] == finding["finding_id"]
+    )
+    events = app_client.get(f"/api/v1/risks/{risk_id}/history", headers=human).json()["events"]
+    assert [e["residual_after"] for e in events] == [16, 8, 4, 16, 8]
+    actions = {e["action"] for e in app_client.get("/api/v1/audit-events", headers=human).json()}
+    assert {"risk.residual_decreased", "risk.residual_increased"} <= actions

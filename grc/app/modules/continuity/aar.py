@@ -69,6 +69,7 @@ def build(
     detected_findings: set[str] = set()
     status_counts = {
         "executed": 0,
+        "simulated": 0,
         "failed": 0,
         "pending_approval": 0,
         "rolled_back": 0,

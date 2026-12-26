@@ -36,6 +36,9 @@ FIELDS = (
     "security_controls",
     "evaluation_results",
     "applicable_requirements",
+    "autonomy_privilege_limits",
+    "data_minimisation",
+    "privacy_compliance",
 )
 
 

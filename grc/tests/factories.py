@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import uuid
 
-JUICE_SHOP = "fafa96fe-7dd9-4230-917e-43925ba830d2"  # juice-shop.lab, tier 2
+JUICE_SHOP = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"  # juice-shop.lab, tier 2
 WIKI = "521b2a61-a5b6-436d-85c6-f5a0d1763638"  # wiki.corp.lab, tier 4
 PAYMENTS = "372d7ede-d108-4d42-9554-bdbb29f34445"  # payments-api.corp.lab, tier 1
 STANDALONE_EXERCISE = "66f67171-8704-4437-9b92-de4f9b4715af"

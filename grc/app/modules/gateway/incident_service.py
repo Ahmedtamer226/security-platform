@@ -21,6 +21,7 @@ from app.core.exceptions import APIError, not_found, schema_error
 from app.models.exercise import Exercise
 from app.models.finding import Finding
 from app.models.incident import Incident, IncidentRevision
+from app.models.risk import RiskEvent, RiskItem
 from app.modules.gateway.validation import validate_incident
 from app.modules.risk_engine import service as risk_service
 from app.repositories import assets as asset_repo
@@ -71,6 +72,17 @@ def _check_references(db: Session, inc: IncidentIn) -> None:
             )
 
 
+def _last_change(db: Session, risk: RiskItem, inc: IncidentIn) -> int:
+    event = db.scalar(
+        select(RiskEvent).where(
+            RiskEvent.risk_id == risk.risk_id,
+            RiskEvent.source_id == inc.incident_id,
+            RiskEvent.source_type == f"incident.r{inc.revision}"[:16],
+        )
+    )
+    return event.residual_after - event.residual_before
+
+
 def submit(
     db: Session, principal: Principal, inc: IncidentIn, request_id: str | None
 ) -> tuple[int, dict]:
@@ -113,6 +125,9 @@ def submit(
 
     now = utcnow()
     payload = inc.model_dump(mode="json")
+    for optional in ("alert_explanations", "recommendation_reason"):
+        if payload.get(optional) is None:  # keep older senders' resends identical
+            payload.pop(optional, None)
     if existing is None:
         row = Incident(
             incident_id=inc.incident_id,
@@ -145,10 +160,12 @@ def submit(
     db.flush()
 
     changed = []
-    if inc.containment_status == "executed" and not row.residual_applied:
-        changed = risk_service.apply_containment(db, row.incident_id, inc, asset)
-        row.residual_applied = True
-        row.residual_applied_revision = inc.revision
+    if inc.containment_status == "executed" or row.residual_applied:
+        changed, row.residual_applied = risk_service.apply_containment(
+            db, row.incident_id, inc, asset
+        )
+        if changed:
+            row.residual_applied_revision = inc.revision
 
     audit.record(
         db,
@@ -171,7 +188,8 @@ def submit(
         audit.record(
             db,
             principal.audit_actor,
-            "risk.residual_decreased",
+            "risk.residual_decreased" if _last_change(db, risk, inc) < 0
+            else "risk.residual_increased",
             "risk",
             risk.risk_id,
             details={

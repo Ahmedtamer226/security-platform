@@ -1,0 +1,67 @@
+# PCI DSS v4.0 requirement groups
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+1.1 | Network control governance | Define and maintain processes and roles for network security controls.
+1.2 | Network control configuration | Configure and maintain network security controls.
+1.3 | Cardholder environment access | Restrict traffic to and from the cardholder data environment.
+1.4 | Trusted and untrusted networks | Control connections between trusted and untrusted networks.
+1.5 | Dual-homed devices | Mitigate risk from devices that connect to both network types.
+2.1 | Secure configuration governance | Define processes and roles for secure configuration.
+2.2 | Secure system configuration | Harden systems and remove vendor defaults.
+2.3 | Wireless configuration | Secure wireless environments.
+3.1 | Stored data governance | Define processes for protecting stored account data.
+3.2 | Data retention | Keep stored account data to a minimum.
+3.3 | Sensitive authentication data | Do not store sensitive authentication data after authorisation.
+3.4 | PAN display | Restrict display and copying of the full card number.
+3.5 | PAN protection | Render stored card numbers unreadable.
+3.6 | Key protection | Protect cryptographic keys for stored data.
+3.7 | Key management | Manage keys through their life cycle.
+4.1 | Transmission governance | Define processes for protecting data in transit.
+4.2 | Strong transmission cryptography | Protect card numbers over open networks with strong cryptography.
+5.1 | Malware governance | Define processes and roles for malware protection.
+5.2 | Malware prevention | Prevent, or detect and address, malicious software.
+5.3 | Anti-malware operation | Keep anti-malware active, maintained and monitored.
+5.4 | Phishing protection | Protect staff against phishing.
+6.1 | Secure development governance | Define processes for secure systems and software.
+6.2 | Secure custom software | Develop custom software securely.
+6.3 | Vulnerability handling | Identify, rank and patch vulnerabilities.
+6.4 | Public web application protection | Protect public-facing web applications against attack.
+6.5 | Change control | Manage changes to system components securely.
+7.1 | Access governance | Define processes for restricting access by need to know.
+7.2 | Access definition | Assign least-privilege access and review it.
+7.3 | Access enforcement | Enforce access with an access control system.
+8.1 | Authentication governance | Define processes for identification and authentication.
+8.2 | User identification | Manage unique user identities and accounts.
+8.3 | Strong authentication | Establish strong authentication for users and administrators.
+8.4 | Multi-factor authentication | Require multi-factor authentication for access to the card environment.
+8.5 | MFA configuration | Configure multi-factor systems to resist misuse.
+8.6 | System accounts | Manage application and system accounts strictly.
+9.1 | Physical governance | Define processes for physical protection.
+9.2 | Facility entry | Control physical entry to sensitive areas.
+9.3 | Personnel and visitors | Authorise and manage physical access for people.
+9.4 | Media | Protect, track and destroy media with account data.
+9.5 | Point of interaction devices | Protect payment devices from tampering.
+10.1 | Logging governance | Define processes for logging and monitoring.
+10.2 | Audit logs | Record audit logs that support detection and forensics.
+10.3 | Log protection | Protect logs from destruction and change.
+10.4 | Log review | Review logs to find anomalies.
+10.5 | Log retention | Retain log history and keep it available.
+10.6 | Time synchronisation | Keep consistent time across systems.
+10.7 | Control failures | Detect and respond to failures of critical security controls.
+11.1 | Testing governance | Define processes for regular security testing.
+11.2 | Wireless detection | Identify and monitor wireless access points.
+11.3 | Vulnerability scanning | Scan internally and externally on a schedule.
+11.4 | Penetration testing | Perform penetration tests and fix findings.
+11.5 | Intrusion and change detection | Detect intrusions and unexpected file changes.
+11.6 | Payment page tampering | Detect unauthorised changes to payment pages.
+12.1 | Security policy | Maintain an information security policy.
+12.2 | Acceptable use | Set acceptable use rules for end-user technologies.
+12.3 | Targeted risk analysis | Assess risks to the card environment formally.
+12.4 | Compliance management | Manage PCI DSS compliance responsibility.
+12.5 | Scope management | Document and confirm the assessment scope.
+12.6 | Security awareness | Run an ongoing awareness programme.
+12.7 | Personnel screening | Screen personnel to reduce insider risk.
+12.8 | Third-party providers | Manage risk from service providers.
+12.9 | Provider acknowledgement | Service providers acknowledge their responsibility.
+12.10 | Incident response | Respond to suspected and confirmed incidents immediately.

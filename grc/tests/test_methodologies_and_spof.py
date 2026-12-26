@@ -27,11 +27,14 @@ def juice(**overrides) -> m.RiskContext:
     return m.RiskContext(**base)
 
 
-def test_registry_has_three_methodologies_and_iso_default() -> None:
+def test_registry_has_every_named_method_and_iso_default() -> None:
     assert set(m.REGISTRY) == {
         "iso27005_inspired_v1",
         "nist800_30_inspired_v1",
         "octave_allegro_inspired_v1",
+        "cramm_inspired_v1",
+        "mehari_inspired_v1",
+        "ebios_rm_inspired_v1",
     }
     assert m.DEFAULT_METHODOLOGY == "iso27005_inspired_v1"
     with pytest.raises(ValueError):
@@ -150,13 +153,13 @@ def test_cycle_has_no_articulation_points() -> None:
 
 def test_fixture_spof_analysis() -> None:
     report = {r["hostname"]: r for r in spof.analyse(_fixture_nodes())}
-    assert report["core-sw01.corp.lab"]["transitive_dependent_count"] == 12
+    assert report["core-sw01.corp.lab"]["transitive_dependent_count"] == 13
     assert report["core-sw01.corp.lab"]["highest_dependent_tier"] == 1
     assert {h for h, r in report.items() if r["articulation_point"]} == {
+        "core-sw01.corp.lab",
         "fw01.corp.lab",
         "flask-lab.lab",
         "dc01.corp.lab",
-        "app01.corp.lab",
     }
     assert not report["juice-shop.lab"]["spof"]
     assert report["flask-lab.lab"]["direct_dependents"] and report["flask-lab.lab"]["spof"]

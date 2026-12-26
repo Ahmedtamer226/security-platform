@@ -39,6 +39,7 @@ CLAUSE_PATTERNS: dict[str, re.Pattern[str]] = {
         re.IGNORECASE,
     ),
 }
+_TOC_LINE = re.compile(r"(?:\.\s?){4,}\s*\d+\s*$")
 _ARTICLE_NUMBER = re.compile(r"(?:Article|Art\.)\s*\(?(\d{1,3})\)?", re.IGNORECASE)
 
 
@@ -89,7 +90,7 @@ def segment_clauses(pages: list[PageText], clause_style: str) -> list[Segment]:
     for page in pages:
         for line in page.text.split("\n"):
             match = pattern.match(line)
-            if match:
+            if match and not _TOC_LINE.search(line):  # a contents entry is not the clause
                 if current.text.strip():
                     segments.append(current)
                 clause_id = re.sub(r"\s+", " ", match.group(1)).strip()

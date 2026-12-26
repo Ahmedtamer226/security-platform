@@ -33,7 +33,8 @@ Stride = Literal[
     "elevation_of_privilege",
 ]
 EvidenceType = Literal[
-    "dom_execution", "timing_diff", "oob_callback", "cross_account", "state_change", "prompt_leak"
+    "dom_execution", "timing_diff", "oob_callback", "cross_account", "state_change",
+    "prompt_leak", "boolean_diff", "session_fixation",  # ADR-005 §5/§6 (accepted 2026-12-26)
 ]
 HttpMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 

@@ -62,7 +62,7 @@ def event_to_dict(event: RiskEvent) -> dict:
     return {
         "event_id": event.event_id,
         "risk_id": event.risk_id,
-        "source_type": event.source_type,
+        "source_type": event.source_type.split(".")[0],  # "incident.r2" -> "incident"
         "source_id": event.source_id,
         "inherent_before": event.inherent_before,
         "inherent_after": event.inherent_after,
@@ -170,18 +170,83 @@ def apply_finding(
     return risk
 
 
+def select_methodology(
+    db: Session, risk: RiskItem, finding: Finding, asset: Asset, methodology_id: str
+) -> None:
+    """M10-01: rescore one register entry with the method a person selected.
+
+    Points already removed by containment or treatment (inherent minus residual) are kept;
+    history is appended, never rewritten.
+    """
+    method = methodologies.get(methodology_id)
+    new = method.assess(context_for(db, asset, finding.cvss_score, finding.cvss_vector))
+    previous = risk.methodology
+    likelihood_held = risk.inherent_likelihood - risk.residual_likelihood
+    impact_held = risk.inherent_impact - risk.residual_impact
+    inherent_before, residual_before = risk.inherent_score, risk.residual_score
+    exposure_before = risk_repo.asset_exposure(db, asset.asset_id)
+    now = utcnow()
+    risk.methodology = method.id
+    risk.inherent_likelihood, risk.inherent_impact = new.likelihood, new.impact
+    risk.inherent_score, risk.inherent_rating = new.score, new.rating
+    residual = scoring.RiskScore(
+        max(1, new.likelihood - likelihood_held), max(1, new.impact - impact_held)
+    )
+    risk.residual_likelihood, risk.residual_impact = residual.likelihood, residual.impact
+    risk.residual_score = residual.score
+    risk.residual_rating = method.rating(residual.likelihood, residual.impact)
+    risk.last_assessed_at = now
+    db.flush()
+    db.add(
+        RiskEvent(
+            event_id=str(uuid.uuid4()),
+            risk_id=risk.risk_id,
+            asset_id=asset.asset_id,
+            source_type="methodology",
+            source_id=str(uuid.uuid4()),
+            inherent_before=inherent_before,
+            inherent_after=risk.inherent_score,
+            residual_before=residual_before,
+            residual_after=risk.residual_score,
+            asset_exposure_before=exposure_before,
+            asset_exposure_after=risk_repo.asset_exposure(db, asset.asset_id),
+            rationale=json.dumps({**new.as_dict(), "previous_methodology": previous}),
+            created_at=now,
+        )
+    )
+
+
+def _applied_reduction(db: Session, incident_id: str) -> dict[str, int]:
+    """Likelihood points this incident currently holds off each risk (sum of its history)."""
+    events = db.scalars(
+        select(RiskEvent).where(
+            RiskEvent.source_type.startswith("incident"), RiskEvent.source_id == incident_id
+        )
+    )
+    held: dict[str, int] = {}
+    for event in events:
+        detail = json.loads(event.rationale)
+        change = detail["likelihood_before"] - detail["likelihood_after"]
+        held[event.risk_id] = held.get(event.risk_id, 0) + change
+    return held
+
+
 def apply_containment(
     db: Session, incident_id: str, incident: IncidentIn, asset: Asset
-) -> list[RiskItem]:
-    """Lower residual risk after an executed containment. Returns the risks that changed.
+) -> tuple[list[RiskItem], bool]:
+    """Make residual risk match the latest revision of an incident (M10-04).
+
+    Returns (risks that changed, whether the incident still holds any reduction). Only an
+    'executed' containment reduces risk; a later patched retest adds its bonus, and a
+    rollback gives back exactly what was taken. History is append-only.
 
     Target risks: the risks of `related_finding_ids` when Blue lists them; otherwise all
     open risks on the asset in the same exercise.
     """
+    held = _applied_reduction(db, incident_id)
     if incident.containment_status != "executed":
-        return []  # only a confirmed execution counts as successful containment
-
-    if incident.related_finding_ids:
+        targets = []
+    elif incident.related_finding_ids:
         targets = [
             r
             for r in risk_repo.for_findings(db, incident.related_finding_ids)
@@ -189,23 +254,36 @@ def apply_containment(
         ]
     else:
         targets = risk_repo.open_for_asset(db, asset.asset_id, incident.exercise_run_id)
+    wanted = {r.risk_id: r for r in targets}
+    for risk_id in held:  # no longer a target (rollback): give its points back
+        if risk_id not in wanted and (risk := db.get(RiskItem, risk_id)) and risk.status == "open":
+            wanted[risk_id] = risk
 
     patched = {
         r.finding_id
         for r in incident.poc_retests
         if r.result == "patched" and r.control_check == "passed"
     }
+    targeted = {r.risk_id for r in targets}
     changed: list[RiskItem] = []
     now = utcnow()
-    for risk in targets:
-        if risk_repo.event_exists(db, risk.risk_id, "incident", incident_id):
-            continue
+    for risk in wanted.values():
+        have = held.get(risk.risk_id, 0)
+        want = 0
+        if risk.risk_id in targeted:
+            full = scoring.RiskScore(5, risk.residual_impact)
+            after = scoring.residual_after_containment(
+                full, incident.containment_action, risk.finding_id in patched
+            )
+            want = full.likelihood - after.likelihood
         current = scoring.RiskScore(risk.residual_likelihood, risk.residual_impact)
-        new = scoring.residual_after_containment(
-            current, incident.containment_action, risk.finding_id in patched
+        likelihood = min(
+            risk.inherent_likelihood, max(1, current.likelihood - (want - have))
         )
-        if new.score >= current.score:
+        if likelihood == current.likelihood:
             continue
+        new = scoring.RiskScore(likelihood, current.impact)
+        held[risk.risk_id] = have + current.likelihood - likelihood
         new_rating = methodologies.get(risk.methodology).rating(new.likelihood, new.impact)
         exposure_before = risk_repo.asset_exposure(db, asset.asset_id)
         risk.residual_likelihood = new.likelihood
@@ -217,7 +295,7 @@ def apply_containment(
                 event_id=str(uuid.uuid4()),
                 risk_id=risk.risk_id,
                 asset_id=asset.asset_id,
-                source_type="incident",
+                source_type=f"incident.r{incident.revision}"[:16],  # one event per revision
                 source_id=incident_id,
                 inherent_before=risk.inherent_score,
                 inherent_after=risk.inherent_score,
@@ -241,4 +319,5 @@ def apply_containment(
         )
         db.flush()  # make the new residual visible to the next exposure calculation
         changed.append(risk)
-    return changed
+    return changed, any(v > 0 for v in held.values())
+

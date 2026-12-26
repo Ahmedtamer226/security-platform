@@ -392,7 +392,7 @@ def test_signature_detects_tampering() -> None:
 
 
 # ------------------------------------------------------------------ AAR
-ASSET = "fafa96fe-7dd9-4230-917e-43925ba830d2"
+ASSET = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"
 OTHER = "521b2a61-a5b6-436d-85c6-f5a0d1763638"
 TARGETS = {
     "source": "test",

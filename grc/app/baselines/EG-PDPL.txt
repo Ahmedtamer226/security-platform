@@ -1,0 +1,17 @@
+# Egypt Personal Data Protection Law No. 151 of 2020, by topic
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+# Topic identifiers are ours; article numbers are deliberately not asserted.
+PDPL-CONSENT | Consent and lawful processing | Collect and process personal data with the data subject's consent or another lawful ground, for a declared purpose.
+PDPL-QUALITY | Purpose and accuracy | Keep data accurate, limited to its purpose and no longer than needed.
+PDPL-RIGHTS | Data subject rights | Let people know about, access, correct, delete and object to processing of their data, and withdraw consent.
+PDPL-CONTROLLER | Controller duties | Secure the data, follow the stated purpose and keep a record of processing.
+PDPL-PROCESSOR | Processor duties | Process only as the controller instructs and keep the data secure.
+PDPL-DPO | Data protection officer | Appoint a person responsible for data protection.
+PDPL-BREACH | Breach notification | Report a personal data breach to the Personal Data Protection Center within 72 hours, then inform affected people.
+PDPL-SENSITIVE | Sensitive data | Process sensitive data only under the required licence and explicit written consent.
+PDPL-CHILDREN | Children's data | Obtain guardian consent for children's data.
+PDPL-TRANSFER | Cross-border transfer | Transfer data abroad only with adequate protection and the required licence or permit.
+PDPL-MARKETING | Electronic marketing | Send direct electronic marketing only with consent and a way to refuse.
+PDPL-LICENSING | Licences and permits | Obtain the Center's licences or permits where the law requires them.

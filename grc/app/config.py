@@ -35,6 +35,7 @@ class Settings:
     log_level: str = "INFO"
     auto_create_schema: bool = True
     seed_fixtures: bool = True
+    seed_baselines: bool = False  # M08-01; load_settings() turns it on
     bootstrap_admin_username: str = "admin"
     bootstrap_admin_password: str | None = field(default=None, repr=False)
     session_ttl_minutes: int = 480
@@ -124,6 +125,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         log_level=env.get("LOG_LEVEL", "INFO"),
         auto_create_schema=_bool(env.get("GRC_AUTO_CREATE_SCHEMA"), True),
         seed_fixtures=_bool(env.get("GRC_SEED_FIXTURES"), True),
+        seed_baselines=_bool(env.get("GRC_SEED_BASELINES"), True),
         bootstrap_admin_username=env.get("GRC_BOOTSTRAP_ADMIN_USERNAME", "admin"),
         bootstrap_admin_password=env.get("GRC_BOOTSTRAP_ADMIN_PASSWORD") or None,
         session_ttl_minutes=int(env.get("GRC_SESSION_TTL_MINUTES", "480")),

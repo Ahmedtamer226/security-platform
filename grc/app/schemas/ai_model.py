@@ -15,6 +15,12 @@ class Requirement(ApiModel):
     note: str = Field(default="", max_length=500)
 
 
+class PrivacyStatus(ApiModel):
+    regulation: Literal["GDPR", "EG-PDPL"]
+    status: Literal["not_assessed", "compliant", "gaps", "not_applicable"]
+    note: str = Field(default="", max_length=500)
+
+
 class AIModelBase(ApiModel):
     name: str = Field(min_length=2, max_length=120)
     version: str = Field(min_length=1, max_length=64)
@@ -29,6 +35,9 @@ class AIModelBase(ApiModel):
     security_controls: ShortList = Field(default_factory=list, max_length=30)
     evaluation_results: list[dict] = Field(default_factory=list, max_length=50)
     applicable_requirements: list[Requirement] = Field(default_factory=list, max_length=50)
+    autonomy_privilege_limits: ShortList = Field(default_factory=list, max_length=30)
+    data_minimisation: str = Field(default="", max_length=2000)
+    privacy_compliance: list[PrivacyStatus] = Field(default_factory=list, max_length=5)
 
 
 class AIModelCreate(AIModelBase):
@@ -48,6 +57,9 @@ class AIModelUpdate(ApiModel):
     security_controls: ShortList | None = None
     evaluation_results: list[dict] | None = None
     applicable_requirements: list[Requirement] | None = None
+    autonomy_privilege_limits: ShortList | None = None
+    data_minimisation: str | None = Field(default=None, max_length=2000)
+    privacy_compliance: list[PrivacyStatus] | None = None
 
 
 class ReviewRequest(ApiModel):

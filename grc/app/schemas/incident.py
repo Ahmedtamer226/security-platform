@@ -9,7 +9,9 @@ from pydantic import Field, field_validator
 from app.schemas.common import MitreId, StrictModel, UtcTimestamp, Uuid4
 
 ContainmentAction = Literal["block_ip", "isolate_host", "disable_user", "virtual_patch", "none"]
-ContainmentStatus = Literal["not_required", "pending_approval", "executed", "failed", "rolled_back"]
+ContainmentStatus = Literal[
+    "not_required", "pending_approval", "executed", "simulated", "failed", "rolled_back"
+]
 
 
 class XaiExplanation(StrictModel):
@@ -20,6 +22,21 @@ class XaiExplanation(StrictModel):
     # schema is merged. TEAM CONFIRMATION NEEDED.
     top_features: list[str | dict[str, Any]] = Field(min_length=1, max_length=10)
     summary: str = Field(min_length=1, max_length=1000)
+
+
+class EvidenceLine(StrictModel):
+    event_id: str = Field(min_length=1, max_length=64)
+    source: str = Field(min_length=1, max_length=32)
+    timestamp_utc: str = Field(max_length=40)
+    raw_log: str = Field(max_length=400)
+
+
+class AlertExplanation(StrictModel):
+    alert_id: Uuid4
+    rule_id: str | None = Field(max_length=32)
+    summary: str = Field(min_length=1, max_length=1000)
+    evidence: list[EvidenceLine] = Field(max_length=8)
+    evidence_count: int = Field(ge=0)
 
 
 class PocRetest(StrictModel):
@@ -57,6 +74,9 @@ class IncidentIn(StrictModel):
     mttr_sec: int | None = Field(ge=0)
     related_finding_ids: list[Uuid4]
     poc_retests: list[PocRetest]
+    # M06-03, optional additive fields: omitted by older senders and then not stored.
+    alert_explanations: list[AlertExplanation] | None = Field(default=None, max_length=20)
+    recommendation_reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("alert_ids")
     @classmethod

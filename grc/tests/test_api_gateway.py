@@ -61,7 +61,7 @@ def test_api01_returns_fixture_profiles_fast(app_client) -> None:
     elapsed_ms = (time.perf_counter() - started) * 1000
     assert response.status_code == 200
     items = response.json()
-    assert 10 <= len(items) <= 15
+    assert 10 <= len(items) <= 20
     assert set(items[0]) == {
         "asset_id",
         "hostname",

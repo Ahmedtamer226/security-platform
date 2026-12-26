@@ -26,6 +26,11 @@ class AIModel(Base):
     prompt_injection_controls: Mapped[list] = mapped_column(JSON, default=list)
     security_controls: Mapped[list] = mapped_column(JSON, default=list)
     evaluation_results: Mapped[list] = mapped_column(JSON, default=list)
+    # M08-04: what the model may do on its own, how input data is kept minimal, and the
+    # PDPL/GDPR position: [{regulation, status, note}]
+    autonomy_privilege_limits: Mapped[list] = mapped_column(JSON, default=list)
+    data_minimisation: Mapped[str] = mapped_column(Text, default="")
+    privacy_compliance: Mapped[list] = mapped_column(JSON, default=list)
     # [{framework_id, reference, note}] references are typed by the reviewer, or point to
     # indexed chunk ids; GRC never invents clause numbers.
     applicable_requirements: Mapped[list] = mapped_column(JSON, default=list)

@@ -1,8 +1,8 @@
 """The seven required frameworks (SRS M08-01).
 
-GRC ships NO regulatory text. A framework becomes "available" only after an administrator
-uploads a legally obtained copy and it is indexed. Until then it is reported as
-unavailable, and the chatbot will not answer from it.
+GRC ships NO official regulatory text. Each framework is indexed at start-up from a
+team-authored summary baseline (see ``baselines.py``), labelled as such; a legally
+obtained copy uploaded by an administrator is indexed next to it.
 """
 
 from __future__ import annotations

@@ -63,6 +63,7 @@ def make_env(tmp_path: Path, mode: str = "standalone") -> dict[str, str]:
         "GRC_VECTOR_STORE": "memory",
         "GRC_LLM_BACKEND": "disabled",
         "GRC_RAG_MIN_SCORE": "0.05",
+        "GRC_SEED_BASELINES": "false",  # tests that need them turn this on
     }
 
 

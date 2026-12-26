@@ -42,7 +42,8 @@ class Perm(StrEnum):
     USER_MANAGE = "users:manage"
     APPROVAL_DECIDE = "approvals:decide"  # human CISO only
     REGULATION_READ = "regulations:read"  # chatbot, documents, chunks
-    REGULATION_MANAGE = "regulations:manage"  # upload / delete documents
+    REGULATION_UPLOAD = "regulations:upload"  # add a framework (SRS persona: CISO)
+    REGULATION_MANAGE = "regulations:manage"  # delete / reindex documents
     POLICY_READ = "policies:read"
     POLICY_WRITE = "policies:write"  # generate, edit, submit (not approve)
     AI_GOV_READ = "ai_models:read"
@@ -123,6 +124,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
             Perm.APPROVAL_DECIDE,
             Perm.RISK_WRITE,
             Perm.REGULATION_READ,
+            Perm.REGULATION_UPLOAD,
             Perm.POLICY_READ,
             Perm.POLICY_WRITE,
             Perm.AI_GOV_READ,

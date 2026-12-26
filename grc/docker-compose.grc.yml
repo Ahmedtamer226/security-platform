@@ -30,6 +30,7 @@ services:
       GRC_DATABASE_URL: sqlite:////data/grc.db
       GRC_AUTO_CREATE_SCHEMA: "false"
       FIXTURES_DIR: /shared/fixtures
+      GRC_SEED_BASELINES: ${GRC_SEED_BASELINES:-true}   # M08-01
       GRC_UPLOADS_DIR: /app/uploads
       GRC_CHROMA_DIR: /data/chroma
       ANONYMIZED_TELEMETRY: "False"            # Chroma: no usage telemetry

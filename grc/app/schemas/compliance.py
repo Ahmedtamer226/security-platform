@@ -52,6 +52,11 @@ class MappingCreate(ApiModel):
     similarity_method: str | None = Field(default=None, max_length=40)
 
 
+class RationaleRequest(ApiModel):
+    source_requirement_id: str = Field(min_length=36, max_length=36)
+    target_requirement_id: str = Field(min_length=36, max_length=36)
+
+
 class MappingUpdate(ApiModel):
     classification: Classification | None = None
     rationale: str | None = Field(default=None, max_length=5000)

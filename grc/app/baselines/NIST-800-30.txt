@@ -1,0 +1,19 @@
+# NIST SP 800-30 Rev. 1 risk assessment process
+# Team-authored summary baseline for lab use. Own wording, NOT the official text.
+# Check identifiers and meaning against an authorized copy before relying on it.
+# Format: clause_id | title | obligation
+1-1 | Purpose | Identify the purpose of the risk assessment.
+1-2 | Scope | Identify the scope of the assessment.
+1-3 | Assumptions and constraints | State assumptions and constraints.
+1-4 | Information sources | Identify threat, vulnerability and impact sources.
+1-5 | Risk model and analytic approach | Choose the risk model and approach.
+2-1 | Threat sources | Identify and characterise threat sources.
+2-2 | Threat events | Identify potential threat events.
+2-3 | Vulnerabilities and predisposing conditions | Identify weaknesses that events could exploit.
+2-4 | Likelihood | Determine likelihood of events causing adverse impact.
+2-5 | Impact | Determine the adverse impacts.
+2-6 | Risk | Determine risk from likelihood and impact.
+3-1 | Communicate results | Communicate results to decision makers.
+3-2 | Share information | Share risk information with those who need it.
+4-1 | Monitor risk factors | Monitor changes to risk factors.
+4-2 | Update assessment | Update the assessment as conditions change.

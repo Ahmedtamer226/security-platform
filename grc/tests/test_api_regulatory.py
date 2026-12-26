@@ -114,7 +114,7 @@ def test_upload_rejections(app_client) -> None:
 
     assert _upload(app_client, framework="MADE-UP").status_code == 422
     assert _upload(app_client, headers=RED).status_code == 403
-    assert _upload(app_client, headers=_user(app_client, "ciso")).status_code == 403
+    assert _upload(app_client, headers=_user(app_client, "soc_analyst")).status_code == 403
     docs = app_client.get("/api/v1/regulations/documents", headers=_admin(app_client)).json()
     assert docs == []
 
@@ -386,3 +386,11 @@ def test_ai_model_registry(app_client) -> None:
         },
     )
     assert new.status_code == 201 and new.json()["approval_status"] == "pending_review"
+
+
+def test_the_ciso_uploads_but_does_not_delete(app_client) -> None:
+    ciso = _user(app_client, "ciso")
+    response = _upload(app_client, headers=ciso)
+    assert response.status_code == 202, response.text
+    url = f"/api/v1/regulations/documents/{response.json()['document_id']}"
+    assert app_client.delete(url, headers=ciso).status_code == 403

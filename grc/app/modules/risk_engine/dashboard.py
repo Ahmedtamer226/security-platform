@@ -55,7 +55,7 @@ def exposure_trend(db: Session, limit: int = 200) -> list[dict]:
         points.append(
             {
                 "timestamp": format_utc(event.created_at, micro=True),
-                "source_type": event.source_type,
+                "source_type": event.source_type.split(".")[0],
                 "source_id": event.source_id,
                 "inherent_total": inherent_total,
                 "residual_total": residual_total,
@@ -117,7 +117,7 @@ def risk_dashboard(db: Session, latest: int = 5) -> dict:
     )
     containments = db.scalars(
         select(RiskEvent)
-        .where(RiskEvent.source_type == "incident")
+        .where(RiskEvent.source_type.startswith("incident"))
         .order_by(RiskEvent.created_at.desc())
         .limit(latest)
     )
