@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "../../../app/auth/AuthContext";
 import { Flag, Inbox } from "lucide-react";
 import { STANDALONE_EXERCISE } from "../../../api/grc";
 import { useExerciseAction, useGrcExercise } from "../../../api/hooks";
@@ -10,6 +11,7 @@ import { Field, GrcBanner, inputClass } from "../shared";
 import s from "../grc.module.css";
 
 export default function ExercisesPage() {
+  const canManage = useAuth().role === "admin";
   const c = useConfig();
   const ex = useGrcExercise();
   const act = useExerciseAction();
@@ -48,9 +50,9 @@ export default function ExercisesPage() {
                 <Pill tone="ok" dot>{ex.data.status}</Pill> <b>{ex.data.name ?? "exercise"}</b>
                 <div className="mono dim" style={{ fontSize: 12, marginTop: 8 }}>{ex.data.exercise_run_id}</div>
                 <div className="faint" style={{ fontSize: 12 }}>started {dayTime(ex.data.started_at)} UTC</div>
-                <div style={{ marginTop: 12 }}><Button variant="danger" disabled={act.isPending} onClick={() => end(ex.data!.exercise_run_id)}>End exercise</Button></div>
+                {canManage && <div style={{ marginTop: 12 }}><Button variant="danger" disabled={act.isPending} onClick={() => end(ex.data!.exercise_run_id)}>End exercise</Button></div>}
               </>
-            ) : (
+            ) : !canManage ? <p>No active exercise. An administrator can start one.</p> : (
               <>
                 <AwaitingBackend compact port="EX-01" title="No active exercise">Start one to tag Red and Blue traffic.</AwaitingBackend>
                 <div style={{ marginTop: 12 }}>

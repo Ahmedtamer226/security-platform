@@ -5,6 +5,19 @@ import * as flows from "../src/workspaces/grc/flows";
 const by = (list: Workflow[], label: string) => list.find((f) => f.label === label)!;
 
 describe("GRC workflow payloads", () => {
+  it("preserves intentional whitespace in the signing password", () => {
+    const flow = by(flows.APPROVAL_FLOWS, "Sign decision");
+    const { body } = toPayload(flow, { password: " test value ", rationale: " checked " });
+    expect(body.password).toBe(" test value ");
+    expect(body.rationale).toBe("checked");
+  });
+
+  it("requires expected reduction and preserves zero for acceptance", () => {
+    const flow = by(flows.TREATMENT_FLOWS, "Record treatment");
+    expect(flow.fields.find((f) => f.name === "expected_reduction")!.optional).toBeFalsy();
+    expect(toPayload(flow, { expected_reduction: "0" }).body.expected_reduction).toBe(0);
+  });
+
   it("puts ids in the path, nests impact ratings and drops empty optionals", () => {
     const bia = toPayload(by(flows.CONTINUITY_FLOWS, "Save BIA entry"), {
       process_name: "Billing", mtd_minutes: "240", "impact_ratings.financial": "4", asset_ids: "",

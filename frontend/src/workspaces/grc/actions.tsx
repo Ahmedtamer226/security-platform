@@ -45,7 +45,8 @@ const fill = (path: string, v: Row) => path.replace(/\{(\w+)\}/g, (_, k) => enco
 export function toPayload(flow: Workflow, values: Record<string, string>): { path: string; body: Row } {
   const flat: Row = {};
   for (const f of flow.fields) {
-    const raw = (values[f.name] ?? f.value ?? "").trim();
+    const input = values[f.name] ?? f.value ?? "";
+    const raw = f.kind === "password" ? input : input.trim();
     if (f.kind === "check") flat[f.name] = raw === "true";
     else if (raw === "") continue;
     else if (f.kind === "number") flat[f.name] = Number(raw);
@@ -155,6 +156,10 @@ function WorkflowForm({ flow }: { flow: Workflow }) {
     setDone(null);
     void run(async () => {
       const { path, body } = toPayload(flow, values);
+      // Each signature requires fresh confirmation, even after a rejected request.
+      if (flow.fields.some((f) => f.kind === "password")) {
+        setValues((old) => ({ ...old, password: "", confirm: "" }));
+      }
       delete body.confirm; // a signature checkbox on screen, not part of the request
       let payload: Row | FormData | undefined = flow.method === "GET" ? undefined : body;
       if (flow.multipart) {

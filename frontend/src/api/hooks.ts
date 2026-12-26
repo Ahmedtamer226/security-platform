@@ -16,7 +16,7 @@ export function useApis() {
     () => ({
       red: redApi(c.urls.red, c.serviceToken, token),
       blue: blueApi(c.urls.blue, c.analystToken, token),
-      grc: grcApi(c.urls.grc, c.serviceToken),
+      grc: grcApi(c.urls.grc, token),
     }),
     [c.urls.red, c.urls.blue, c.urls.grc, c.analystToken, c.serviceToken, token],
   );
@@ -124,13 +124,14 @@ export function useBlueIncidents() {
 }
 
 export function useGrcExercise() {
+  const { user } = useAuth();
   const api = useApis();
   const c = useConfig();
   const live = useLive("grc"); // called unconditionally (rules of hooks)
   return useQuery({
-    queryKey: ["grc", "exercise"],
+    queryKey: ["grc", "exercise", c.urls.grc, user?.user_id],
     queryFn: api.grc.activeExercise,
-    enabled: c.mode === "integrated" && live,
+    enabled: c.mode === "integrated" && live && !!user,
     retry: false,
   });
 }
@@ -148,16 +149,17 @@ export function useExerciseAction() {
 
 /** API-01 asset profiles: integrated mode only (standalone never calls GRC). */
 export function useGrcAssets() {
+  const { user } = useAuth();
   const api = useApis();
   const c = useConfig();
   const live = useLive("grc");
   return useQuery({
-    queryKey: ["grc", "assets"],
+    queryKey: ["grc", "assets", c.urls.grc, user?.user_id],
     queryFn: async () => {
       const r = await api.grc.assets();
       return Array.isArray(r) ? r : [r];
     },
-    enabled: c.mode === "integrated" && live,
+    enabled: c.mode === "integrated" && live && !!user,
     staleTime: 60_000,
     retry: false,
   });

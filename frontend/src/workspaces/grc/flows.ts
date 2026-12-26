@@ -80,7 +80,7 @@ const TREATMENT = from("treatment_id", "Treatment", ["/treatments", "treatment_i
 export const TREATMENT_FLOWS: Workflow[] = [
   { label: "Record treatment", method: "POST", path: "/treatments", fields: [
     RISK, pick("strategy", "Strategy", ["mitigate", "transfer", "avoid", "accept"]), area("description", "Plan"), num("estimated_cost", "Estimated cost"),
-    num("expected_reduction", "Expected risk reduction", { optional: true }), text("owner", "Owner"), { name: "deadline", label: "Deadline", kind: "date" }, area("rationale", "Rationale"),
+    num("expected_reduction", "Expected risk reduction"), text("owner", "Owner"), { name: "deadline", label: "Deadline", kind: "date" }, area("rationale", "Rationale"),
   ] },
   { label: "Update treatment", method: "PATCH", path: "/treatments/{treatment_id}", fields: [TREATMENT, pick("status", "Status", ["proposed", "planned", "in_progress", "completed", "cancelled"]), text("completion_evidence", "Completion evidence", { optional: true })] },
   { label: "Optimise portfolio", method: "POST", path: "/treatments/optimize", fields: [num("budget", "Budget cap"), { name: "apply", label: "Apply the selection to the plan", kind: "check" }] },

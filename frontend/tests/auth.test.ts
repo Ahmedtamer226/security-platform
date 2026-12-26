@@ -1,3 +1,5 @@
+import { redApi } from "../src/api/red";
+import { grcApi } from "../src/api/grc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/api/http";
 import { canAccessGrc, grcAuthApi } from "../src/api/auth";
@@ -80,5 +82,27 @@ describe("GRC UI role gate (backend still authorizes)", () => {
     expect(canAccessGrc("red_operator")).toBe(false);
     expect(canAccessGrc(null)).toBe(false);
     expect(canAccessGrc(undefined)).toBe(false);
+  });
+});
+
+describe("integrated session propagation", () => {
+  it("keeps the operator and service credentials separate on campaign creation", async () => {
+    const fetch = reply(403, ERR_401);
+    await expect(redApi(BASE, "service", "human").startRun({ noLlm: true })).rejects.toMatchObject({ status: 403 });
+    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({
+      Authorization: "Bearer human", "X-Service-Token": "service",
+    });
+  });
+
+  it("uses only human auth for browser asset and exercise requests", async () => {
+    const api = grcApi(BASE, "human");
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify(ERR_401), { status: 401 }));
+    for (const call of [api.assets, api.activeExercise, () => api.startExercise("QA run"), () => api.endExercise("id")]) {
+      await expect(call()).rejects.toMatchObject({ status: 401 });
+      const headers = new Headers(fetch.mock.lastCall?.[1]?.headers);
+      expect(headers.get("Authorization")).toBe("Bearer human");
+      expect(headers.has("X-Service-Token")).toBe(false);
+    }
   });
 });

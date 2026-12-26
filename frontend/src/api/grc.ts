@@ -29,9 +29,9 @@ export const AssetProfile = z.looseObject({
 });
 export type AssetProfile = z.infer<typeof AssetProfile>;
 
-export function grcApi(base: string, serviceToken: string) {
+export function grcApi(base: string, sessionToken: string | null) {
   const u = (p: string) => `${base}/api/v1${p}`;
-  const headers = serviceToken ? { "X-Service-Token": serviceToken } : undefined;
+  const headers = sessionToken ? { Authorization: `Bearer ${sessionToken}` } : undefined;
   return {
     /** API-01 */
     assets: () => request(u("/assets/profile"), z.union([z.array(AssetProfile), AssetProfile]), { headers, timeoutMs: 2000 }),
