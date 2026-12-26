@@ -43,6 +43,7 @@ services:
     ports: ["127.0.0.1:8002:8000"]
     volumes:
       - red-runs:/app/red/runs
+      - ./red/config/scope.yaml:/app/red/config/scope.yaml:ro
     networks:
       core: {}
       lab: {ipv4_address: 172.20.0.10}

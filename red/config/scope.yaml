@@ -20,6 +20,9 @@ allowed_hosts:
   - juice-shop.lab
   - flask-lab.lab
   - oob-listener.lab
+  - dvwa-lab.lab
+  - webgoat-lab.lab
+  - crapi-lab.lab
 
 allowed_networks:
   - 127.0.0.1/32      # loopback (SRS M04-01)

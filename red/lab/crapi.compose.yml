@@ -1,0 +1,258 @@
+# Local-only OWASP crAPI deployment, attached to the isolated secplat lab bridge.
+# The browser entry point binds to loopback; backend and database ports stay private.
+name: secplat-crapi
+
+services:
+  postgresdb:
+    image: postgres:14
+    container_name: crapi-postgres
+    command: ["postgres", "-c", "max_connections=500"]
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: crapisecretpassword
+      POSTGRES_DB: crapi
+    volumes:
+      - crapi-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d crapi"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+    networks: [labnet]
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:4.4
+    container_name: crapi-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: crapisecretpassword
+    volumes:
+      - crapi-mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'db.runCommand(\"ping\").ok' | mongo mongodb:27017/test --quiet"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 20s
+    networks: [labnet]
+    restart: unless-stopped
+
+  mailhog:
+    image: crapi/mailhog:latest
+    container_name: crapi-mailhog
+    user: root
+    environment:
+      MH_MONGO_URI: admin:crapisecretpassword@mongodb:27017
+      MH_STORAGE: mongodb
+    depends_on:
+      mongodb: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "8025"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+    networks: [labnet]
+    restart: unless-stopped
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: crapi-chromadb
+    environment:
+      IS_PERSISTENT: "TRUE"
+      ANONYMIZED_TELEMETRY: "False"
+    volumes:
+      - crapi-chroma-data:/data
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 20s
+    networks: [labnet]
+    restart: unless-stopped
+
+  crapi-identity:
+    image: crapi/crapi-identity:latest
+    container_name: crapi-identity
+    environment:
+      LOG_LEVEL: INFO
+      DB_NAME: crapi
+      DB_USER: admin
+      DB_PASSWORD: crapisecretpassword
+      DB_HOST: postgresdb
+      DB_PORT: "5432"
+      SERVER_PORT: "8080"
+      ENABLE_SHELL_INJECTION: "false"
+      JWT_SECRET: crapi
+      MAILHOG_HOST: mailhog
+      MAILHOG_PORT: "1025"
+      MAILHOG_DOMAIN: example.com
+      SMTP_HOST: smtp.example.com
+      SMTP_PORT: "587"
+      SMTP_EMAIL: user@example.com
+      SMTP_PASS: xxxxxxxxxxxxxx
+      SMTP_FROM: no-reply@example.com
+      SMTP_AUTH: "true"
+      SMTP_STARTTLS: "true"
+      JWT_EXPIRATION: "604800000"
+      ENABLE_LOG4J: "false"
+      API_GATEWAY_URL: https://api.mypremiumdealership.com
+      TLS_ENABLED: "false"
+    depends_on:
+      postgresdb: {condition: service_healthy}
+      mongodb: {condition: service_healthy}
+      mailhog: {condition: service_healthy}
+    networks: [labnet]
+    restart: unless-stopped
+
+  crapi-community:
+    image: crapi/crapi-community:latest
+    container_name: crapi-community
+    environment:
+      LOG_LEVEL: INFO
+      IDENTITY_SERVICE: crapi-identity:8080
+      DB_NAME: crapi
+      DB_USER: admin
+      DB_PASSWORD: crapisecretpassword
+      DB_HOST: postgresdb
+      DB_PORT: "5432"
+      SERVER_PORT: "8087"
+      MONGO_DB_HOST: mongodb
+      MONGO_DB_PORT: "27017"
+      MONGO_DB_USER: admin
+      MONGO_DB_PASSWORD: crapisecretpassword
+      MONGO_DB_NAME: crapi
+      TLS_ENABLED: "false"
+    depends_on:
+      postgresdb: {condition: service_healthy}
+      mongodb: {condition: service_healthy}
+      crapi-identity: {condition: service_started}
+    networks: [labnet]
+    restart: unless-stopped
+
+  crapi-workshop:
+    image: crapi/crapi-workshop:latest
+    container_name: crapi-workshop
+    environment:
+      LOG_LEVEL: INFO
+      IDENTITY_SERVICE: crapi-identity:8080
+      DB_NAME: crapi
+      DB_USER: admin
+      DB_PASSWORD: crapisecretpassword
+      DB_HOST: postgresdb
+      DB_PORT: "5432"
+      SERVER_PORT: "8000"
+      MONGO_DB_HOST: mongodb
+      MONGO_DB_PORT: "27017"
+      MONGO_DB_USER: admin
+      MONGO_DB_PASSWORD: crapisecretpassword
+      MONGO_DB_NAME: crapi
+      SECRET_KEY: crapi
+      API_GATEWAY_URL: https://api.mypremiumdealership.com
+      TLS_ENABLED: "false"
+      FILES_LIMIT: "1000"
+    depends_on:
+      postgresdb: {condition: service_healthy}
+      mongodb: {condition: service_healthy}
+      crapi-identity: {condition: service_started}
+      crapi-community: {condition: service_started}
+    networks: [labnet]
+    restart: unless-stopped
+
+  crapi-chatbot:
+    image: crapi/crapi-chatbot:latest
+    container_name: crapi-chatbot
+    environment:
+      TLS_ENABLED: "false"
+      SERVER_PORT: "5002"
+      WEB_SERVICE: crapi-web
+      IDENTITY_SERVICE: crapi-identity:8080
+      DB_NAME: crapi
+      DB_USER: admin
+      DB_PASSWORD: crapisecretpassword
+      DB_HOST: postgresdb
+      DB_PORT: "5432"
+      MONGO_DB_HOST: mongodb
+      MONGO_DB_PORT: "27017"
+      MONGO_DB_USER: admin
+      MONGO_DB_PASSWORD: crapisecretpassword
+      MONGO_DB_NAME: crapi
+      API_USER: admin@example.com
+      API_PASSWORD: Admin!123
+      OPENAPI_SPEC: /app/resources/crapi-openapi-spec.json
+      CHATBOT_LIFE: "1"
+      CHATBOT_LLM_PROVIDER: openai
+      CHATBOT_EMBEDDINGS_DIMENSIONS: "1536"
+      MAX_CONTENT_LENGTH: "50000"
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+    depends_on:
+      mongodb: {condition: service_healthy}
+      crapi-identity: {condition: service_started}
+      chromadb: {condition: service_healthy}
+    networks: [labnet]
+    restart: unless-stopped
+
+  api.mypremiumdealership.com:
+    image: crapi/gateway-service:latest
+    container_name: crapi-gateway
+    networks:
+      labnet:
+        aliases: [api.mypremiumdealership.com]
+    restart: unless-stopped
+
+  crapi-web:
+    image: crapi/crapi-web:latest
+    container_name: crapi-web
+    environment:
+      COMMUNITY_SERVICE: crapi-community:8087
+      IDENTITY_SERVICE: crapi-identity:8080
+      WORKSHOP_SERVICE: crapi-workshop:8000
+      CHATBOT_SERVICE: crapi-chatbot:5002
+      MAILHOG_WEB_SERVICE: mailhog:8025
+      TLS_ENABLED: "false"
+    depends_on:
+      crapi-community: {condition: service_started}
+      crapi-identity: {condition: service_started}
+      crapi-workshop: {condition: service_started}
+      crapi-chatbot: {condition: service_started}
+    networks:
+      labnet:
+        aliases: [crapi-lab.lab]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/health >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+    restart: unless-stopped
+
+  # Docker Desktop does not publish ports from containers attached only to an internal
+  # bridge. Keep crAPI on that bridge and expose the browser UI through this fixed-target
+  # proxy on a dedicated edge bridge. The host listener remains loopback-only.
+  crapi-ui-proxy:
+    image: nginx:alpine
+    container_name: crapi-ui-proxy
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./crapi-ui-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      crapi-web: {condition: service_started}
+    networks: [labnet, ui-edge]
+    restart: unless-stopped
+
+networks:
+  labnet:
+    external: true
+    name: secplat_lab
+  ui-edge:
+    driver: bridge
+
+volumes:
+  crapi-postgres-data:
+    name: secplat-crapi-postgres-data
+  crapi-mongodb-data:
+    name: secplat-crapi-mongodb-data
+  crapi-chroma-data:
+    name: secplat-crapi-chroma-data
