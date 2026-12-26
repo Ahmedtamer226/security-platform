@@ -105,6 +105,9 @@ class Exchange:
     status: int
     body: bytes = field(repr=False)
     elapsed_ms: float
+    #: Lower-cased response header names (M02-02 session_fixation needs Set-Cookie).
+    #: Never logged or included in repr: a session id is as sensitive as the body.
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass

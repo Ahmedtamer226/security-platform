@@ -62,9 +62,17 @@ _PH = r"\{\{s(?:[1-9]|10)\.[A-Za-z_][A-Za-z0-9_]*\}\}"
 SAFE_SECRET_VALUE_RE = re.compile(
     rf"^(?:(?:Bearer|Basic|Token)[ \t]+)?{_PH}(?:[ \t]*;[ \t]*[A-Za-z0-9_\-]+={_PH})*$"
 )
-#: Cookie header form: ``name={{s1.token}}; other={{s1.csrf}}``.
+#: ADR-005 §6 (session_fixation): the one literal, non-extracted cookie value a step
+#: may carry -- an attacker-*planted* id, not an extracted secret, so it cannot be a
+#: placeholder. A fixed marker prefix (never a plausible real session token) keeps it
+#: auditable; ``PocBase`` (below) still refuses it unless evidence.type is exactly
+#: ``session_fixation``, so no other PoC can slip a literal cookie past this.
+_FIXATION_PLANT = r"[A-Za-z0-9_.\-]+=fixation-plant-[A-Za-z0-9_\-]{8,64}"
+FIXATION_COOKIE_RE = re.compile(rf"^{_FIXATION_PLANT}$")
+#: Cookie header form: ``name={{s1.token}}; other={{s1.csrf}}``, or a planted fixation
+#: cookie. Kept identical to the schema's pattern (a test checks this verbatim).
 SAFE_COOKIE_VALUE_RE = re.compile(
-    rf"^[A-Za-z0-9_\-]+={_PH}(?:[ \t]*;[ \t]*[A-Za-z0-9_\-]+={_PH})*$"
+    rf"^(?:[A-Za-z0-9_\-]+={_PH}(?:[ \t]*;[ \t]*[A-Za-z0-9_\-]+={_PH})*|{_FIXATION_PLANT})$"
 )
 
 
@@ -101,6 +109,13 @@ class EvidenceType(StrEnum):
     CROSS_ACCOUNT = "cross_account"
     STATE_CHANGE = "state_change"
     PROMPT_LEAK = "prompt_leak"
+    #: ADR-005 gap 5 (M02-02 boolean-based blind SQLi): a cross-step content relation
+    #: (true-predicate matches a benign baseline, false-predicate diverges), not a
+    #: single-response signature and not a timing change.
+    BOOLEAN_DIFF = "boolean_diff"
+    #: ADR-005 gap 6 (M02-02 session fixation/hijacking): a planted pre-login session
+    #: id is still the authenticated session after login (no rotating ``Set-Cookie``).
+    SESSION_FIXATION = "session_fixation"
 
 
 class Verifier(StrEnum):
@@ -110,6 +125,8 @@ class Verifier(StrEnum):
     TWO_ACCOUNT = "two_account"
     STATE_CHECK = "state_check"
     OUTPUT_INSPECTION = "output_inspection"
+    #: ADR-005 gap 6: reads the session cookie the replay recorded (probe-style).
+    SESSION_CHECK = "session_check"
 
 
 #: Verification criteria table (team plan p.13): which verifier may produce
@@ -121,6 +138,11 @@ EVIDENCE_VERIFIER: dict[EvidenceType, Verifier] = {
     EvidenceType.CROSS_ACCOUNT: Verifier.TWO_ACCOUNT,
     EvidenceType.STATE_CHANGE: Verifier.STATE_CHECK,
     EvidenceType.PROMPT_LEAK: Verifier.OUTPUT_INSPECTION,
+    # ADR-005 §5: boolean-based blind SQLi shares response_diff's provenance with
+    # timing-based blind SQLi -- both are "compare this response to a benign
+    # baseline", one on content, one on elapsed time.
+    EvidenceType.BOOLEAN_DIFF: Verifier.RESPONSE_DIFF,
+    EvidenceType.SESSION_FIXATION: Verifier.SESSION_CHECK,
 }
 
 
@@ -186,6 +208,8 @@ def _check_sensitive_headers(headers: dict[str, str]) -> dict[str, str]:
             raise ValueError(
                 f"header {name!r} must use a {{{{sN.name}}}} placeholder, never a live secret"
             )
+        # A planted fixation cookie passed the pattern above; PocBase's cross-field
+        # check still refuses it unless evidence.type is exactly session_fixation.
     gen.Headers.model_validate(headers)
     return headers
 
@@ -383,6 +407,13 @@ class PocBase(ContractModel):
             _check_placeholders(
                 step.step_id, _strings(step.url, step.headers, step.body), allowed, "depends_on"
             )
+            if (self.evidence.type is not EvidenceType.SESSION_FIXATION
+                    and any(FIXATION_COOKIE_RE.fullmatch(v) for k, v in step.headers.items()
+                            if k.lower() == "cookie")):
+                raise ValueError(
+                    f"step {step.step_id!r}: a planted fixation cookie is only allowed when "
+                    "evidence.type is session_fixation"
+                )
             seen[step.step_id] = step
 
         if self.auth.login_step and self.auth.login_step not in seen:

@@ -53,9 +53,17 @@ from red_team.models.poc import (
 from red_team.verification.assertions import Verdict
 from red_team.verification.replay import ReplayOutcome, is_issued, poc_digest, retire
 
-#: Evidence only an out-of-band probe can prove (M04-02: browser, OOB listener, statistics).
+#: Evidence only an out-of-band probe can prove (M04-02: browser, OOB listener,
+#: statistics; ADR-005 §5/§6: content-diff, session check -- same reasoning, neither
+#: is provable from a single response's own fields).
 PROBE_EVIDENCE: Final = frozenset(
-    {EvidenceType.DOM_EXECUTION, EvidenceType.OOB_CALLBACK, EvidenceType.TIMING_DIFF}
+    {
+        EvidenceType.DOM_EXECUTION,
+        EvidenceType.OOB_CALLBACK,
+        EvidenceType.TIMING_DIFF,
+        EvidenceType.BOOLEAN_DIFF,
+        EvidenceType.SESSION_FIXATION,
+    }
 )
 
 

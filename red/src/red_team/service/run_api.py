@@ -22,7 +22,10 @@ Access control, in the order a request meets it:
    ``GET /health`` and CORS preflights needs ``X-Service-Token: <that token>`` (compared in
    constant time), else 401. ``MODE=integrated`` refuses to start without one. Standalone
    with no token stays open to local callers, as before.
-4. **Limits.** A ``POST`` body over 4 KiB is a 413; a second run while one is still active
+4. **Operator identity** (SRS M01-06). In ``MODE=integrated``, starting a run also needs a
+   GRC human session (``Authorization: Bearer``) with role ``red_operator`` or ``admin``; the
+   name is recorded on the run and in ``runs/operator-audit.jsonl``.
+5. **Limits.** A ``POST`` body over 4 KiB is a 413; a second run while one is still active
    is a 409 ``run_active`` (one Chromium-driving run at a time).
 
 Routes:
@@ -147,6 +150,7 @@ class RunRecord:
     error: str | None = None
     log_tail: list[str] = field(default_factory=list)
     source: str = "api"  # "api" (started by this process) | "disk" (loaded from runs/ at start)
+    started_by: str | None = None  # verified GRC operator (integrated mode)
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -157,6 +161,7 @@ class RunRecord:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "source": self.source,
+            "started_by": self.started_by,
         }
 
     def as_dict(self) -> dict[str, Any]:
@@ -469,9 +474,45 @@ def _cors(origin: str) -> list[tuple[str, str]]:
     return [
         ("Access-Control-Allow-Origin", origin),
         ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"),
-        ("Access-Control-Allow-Headers", f"Content-Type, {TOKEN_HEADER}"),
+        ("Access-Control-Allow-Headers", f"Content-Type, Authorization, {TOKEN_HEADER}"),
         ("Vary", "Origin"),
     ]
+
+
+OPERATOR_ROLES = frozenset({"red_operator", "admin"})
+
+
+class OperatorRefusedError(Exception):
+    def __init__(self, status: str, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+def grc_operator(base_url: str, opener: Callable = urllib.request.urlopen) -> Callable[[str], str]:
+    """``Authorization`` header -> GRC user name. Fails closed when GRC cannot confirm it."""
+
+    def check(authorization: str) -> str:
+        scheme, _, bearer = authorization.partition(" ")
+        if scheme.lower() != "bearer" or not bearer.strip():
+            raise OperatorRefusedError("401 Unauthorized", "sign in to GRC: an operator is required")
+        req = urllib.request.Request(  # noqa: S310 - the operator's configured GRC base URL
+            base_url.rstrip("/") + "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {bearer.strip()}"},
+        )
+        try:
+            with opener(req, timeout=3) as resp:
+                who = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            status = "401 Unauthorized" if e.code in (401, 403) else "503 Service Unavailable"
+            raise OperatorRefusedError(status, "GRC did not accept the session") from e
+        except (OSError, ValueError) as e:
+            raise OperatorRefusedError("503 Service Unavailable", "GRC is unreachable") from e
+        name = str(who.get("actor", "")).removeprefix("user:") if isinstance(who, dict) else ""
+        if not name or who.get("kind") != "human" or who.get("role") not in OPERATOR_ROLES:
+            raise OperatorRefusedError("403 Forbidden", "a Red operator or administrator is required")
+        return name
+
+    return check
 
 
 def make_app(
@@ -483,6 +524,7 @@ def make_app(
     store: RunStore | None = None,
     origins: frozenset[str] | None = None,
     token: str | None = None,
+    operator: Callable[[str], str] | None = None,
 ) -> Callable[[dict, _StartResponse], Iterable[bytes]]:
     """The WSGI app.
 
@@ -491,6 +533,8 @@ def make_app(
     runs_dir.mkdir(parents=True, exist_ok=True)
     allowed = allowed_origins() if origins is None else origins
     expected = (service_token() if token is None else token).encode()
+    if operator is None and mode == "integrated":
+        operator = grc_operator(os.environ.get("GRC_BASE_URL") or "http://grc:8000")
     if store is None:
         store = RunStore()
         load_runs_from_disk(runs_dir, store)
@@ -555,6 +599,15 @@ def make_app(
                 )
 
         if path == "/api/v1/red/runs" and method == "POST":
+            started_by = None
+            if operator is not None:
+                try:
+                    started_by = operator(environ.get("HTTP_AUTHORIZATION") or "")
+                except OperatorRefusedError as e:
+                    code = "forbidden" if e.status.startswith("403") else "unauthorized"
+                    return respond(
+                        start_response, e.status, {"error": {"code": code, "message": e.message}}
+                    )
             try:
                 length = int(environ.get("CONTENT_LENGTH") or 0)
             except ValueError:
@@ -589,6 +642,11 @@ def make_app(
                     "409 Conflict",
                     {"error": {"code": "run_active", "message": "a run is still in progress"}},
                 )
+            rec.started_by = started_by
+            entry = {"ts": rec.started_at, "actor": started_by or "service-token",
+                     "action": "run_started", "run_id": rec.id, "live": live}
+            with (runs_dir / "operator-audit.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(entry) + "\n")
             t = threading.Thread(
                 target=_execute,
                 args=(rec,),

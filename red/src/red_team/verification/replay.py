@@ -373,6 +373,7 @@ class _Runner:
                         raise _Stop(Reason.DEADLINE)
                     chunks.append(chunk)
                 status = response.status_code
+                headers = {k.lower(): v for k, v in response.headers.items()}
         except OutOfScopeError as exc:
             raise _Stop(f"{Reason.SCOPE_REFUSED}:{exc.decision.reason.value}") from None
         except httpx.TimeoutException:
@@ -384,7 +385,7 @@ class _Runner:
             raise _Stop(Reason.UNSAFE_HEADER_VALUE) from None
         if self._clock() > self._end:
             raise _Stop(Reason.DEADLINE)
-        return Exchange(step_id, status, b"".join(chunks), (self._clock() - start) * 1000)
+        return Exchange(step_id, status, b"".join(chunks), (self._clock() - start) * 1000, headers)
 
 
 def _render(
@@ -420,7 +421,8 @@ def _observe(
     if probe.verifier is None or probe.verifier is not EVIDENCE_VERIFIER[poc.evidence.type]:
         return Observation.UNAVAILABLE  # a probe may only answer for its own evidence type
     view = ResponseView(
-        step.step_id, step.method.value, url, exchange.status, exchange.body, exchange.elapsed_ms
+        step.step_id, step.method.value, url, exchange.status, exchange.body, exchange.elapsed_ms,
+        exchange.headers,
     )
     try:
         answer = probe.observe(poc.evidence.type, view)

@@ -405,3 +405,33 @@ def test_docker_fixture_set_matches_the_compose_lab() -> None:
         assert a["ip_or_url"].startswith(f"http://{a['hostname']}:")
     har = docker / "inputs" / assets[0]["asset_id"] / "login.har"
     assert "flask-lab.lab:5000" in har.read_text(encoding="utf-8")
+
+
+def test_integrated_runs_need_a_verified_operator(runs: Path, no_execute: list[Any]) -> None:
+    def operator(authorization: str) -> str:
+        if authorization != "Bearer good":
+            raise run_api.OperatorRefusedError("401 Unauthorized", "no")
+        return "rana"
+
+    app = make_app(mode="integrated", scope=SCOPE, runs_dir=runs, token="", operator=operator)
+    assert _call(app, "POST", "/api/v1/red/runs", {})[0] == 401
+    assert not no_execute
+    default = make_app(mode="integrated", scope=SCOPE, runs_dir=runs, token="")
+    assert _call(default, "POST", "/api/v1/red/runs", {})[0] == 401  # no session: GRC not asked
+
+
+@pytest.mark.parametrize(
+    ("role", "allowed"), [("red_operator", True), ("admin", True), ("soc_analyst", False)]
+)
+def test_only_red_operators_and_admins_start_runs(role: str, allowed: bool) -> None:
+    def opener(req: Any, timeout: float) -> io.BytesIO:
+        who = {"actor": "user:rana", "kind": "human", "role": role}
+        return io.BytesIO(json.dumps(who).encode())
+
+    check = run_api.grc_operator("http://grc.test", opener)
+    if allowed:
+        assert check("Bearer s") == "rana"
+    else:
+        with pytest.raises(run_api.OperatorRefusedError):
+            check("Bearer s")
+

@@ -40,6 +40,8 @@ class ResponseView:
     status: int
     body: bytes = field(repr=False)
     elapsed_ms: float
+    #: Lower-cased response header names (M02-02 session_fixation reads Set-Cookie).
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @runtime_checkable

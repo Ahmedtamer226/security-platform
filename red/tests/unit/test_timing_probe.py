@@ -1,6 +1,7 @@
-"""M04-02 timing / statistics probe (blind time-based SQLi). Offline: synthetic baselines
-through a fake sampler, and the pure outlier test. The live baseline sampling (benign
-requests through the scoped client) waits for the Docker + lab run."""
+"""M04-02 timing / statistics probe (blind time-based SQLi) and ADR-005 s5's content-diff
+sibling (boolean-based blind SQLi). Offline: synthetic baselines through a fake sampler,
+and the pure outlier test. The live baseline sampling (benign requests through the scoped
+client) waits for the Docker + lab run."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import pytest
 from red_team.models.poc import EvidenceType, Verifier
 from red_team.verification.probes import EvidenceProbe, Observation, ResponseView
 from red_team.verification.timing_probe import (
+    ContentSampler,
     ResponseDiffProbe,
     TimingSampler,
     is_timing_outlier,
@@ -124,3 +126,65 @@ def test_too_few_baseline_samples_is_unavailable() -> None:
 def test_a_sampler_failure_is_unavailable() -> None:
     probe = ResponseDiffProbe(FakeSampler(BASELINE, raises=True))
     assert probe.observe(EvidenceType.TIMING_DIFF, view(5100.0)) is Observation.UNAVAILABLE
+
+
+# ---- content-diff (ADR-005 s5, boolean_diff) ----------------------------------------------
+
+
+class FakeContentSampler:
+    def __init__(self, baseline: bytes | None, *, raises: bool = False) -> None:
+        self.baseline_value = baseline
+        self.raises = raises
+
+    def baseline(self, response: ResponseView) -> bytes | None:
+        if self.raises:
+            raise RuntimeError("content sampler failed")
+        return self.baseline_value
+
+
+def test_the_probe_needs_a_sampler_or_a_content_sampler() -> None:
+    with pytest.raises(TypeError, match="sampler, a content_sampler, or both"):
+        ResponseDiffProbe()
+
+
+def test_a_content_sampler_alone_is_enough() -> None:
+    probe = ResponseDiffProbe(content_sampler=FakeContentSampler(b"benign"))
+    assert isinstance(probe, EvidenceProbe)
+    assert isinstance(FakeContentSampler(b"benign"), ContentSampler)
+
+
+def test_a_matching_body_is_not_observed() -> None:
+    probe = ResponseDiffProbe(content_sampler=FakeContentSampler(b"item: widget #1"))
+    r = view(5.0)
+    r = ResponseView(r.step_id, r.method, r.url, r.status, b"item: widget #1", r.elapsed_ms)
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, r) is Observation.NOT_OBSERVED
+
+
+def test_a_diverging_body_is_observed() -> None:
+    probe = ResponseDiffProbe(content_sampler=FakeContentSampler(b"item: widget #1"))
+    r = view(5.0)
+    r = ResponseView(r.step_id, r.method, r.url, r.status, b"no item found", r.elapsed_ms)
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, r) is Observation.OBSERVED
+
+
+def test_boolean_diff_with_no_content_sampler_is_unavailable() -> None:
+    probe = ResponseDiffProbe(FakeSampler(BASELINE))  # timing-only, no content_sampler
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, view(5.0)) is Observation.UNAVAILABLE
+
+
+def test_boolean_diff_with_no_baseline_is_unavailable() -> None:
+    probe = ResponseDiffProbe(content_sampler=FakeContentSampler(None))
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, view(5.0)) is Observation.UNAVAILABLE
+
+
+def test_boolean_diff_sampler_failure_is_unavailable() -> None:
+    probe = ResponseDiffProbe(content_sampler=FakeContentSampler(b"x", raises=True))
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, view(5.0)) is Observation.UNAVAILABLE
+
+
+def test_timing_diff_still_works_when_both_samplers_are_given() -> None:
+    probe = ResponseDiffProbe(FakeSampler(BASELINE), content_sampler=FakeContentSampler(b"x"))
+    assert probe.observe(EvidenceType.TIMING_DIFF, view(5100.0)) is Observation.OBSERVED
+    r = view(5.0)
+    r = ResponseView(r.step_id, r.method, r.url, r.status, b"x", r.elapsed_ms)
+    assert probe.observe(EvidenceType.BOOLEAN_DIFF, r) is Observation.NOT_OBSERVED

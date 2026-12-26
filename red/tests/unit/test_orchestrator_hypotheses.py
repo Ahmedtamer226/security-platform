@@ -365,8 +365,9 @@ def test_llm_ignores_a_chat_endpoint_with_no_body(asset) -> None:
 def test_plan_bundles_every_family_with_the_default_kit(asm, asset) -> None:
     plan = plan_hypotheses(asm, str(asset.asset_id))
     assert isinstance(plan, HypothesisPlan)
-    # web_session: XSS + time-based SQLi + error-SQLi on /search?q, plus one header check
-    assert len(plan.business_logic) == 3 and len(plan.web_session) == 4
+    # web_session: XSS + time-based SQLi + boolean-blind SQLi + error-SQLi on /search?q,
+    # plus one header check and one session-fixation check (ADR-005 s5/s6)
+    assert len(plan.business_logic) == 3 and len(plan.web_session) == 6
     assert len(plan.llm) == 3 and len(plan.api_mobile) == 5  # 1 jwt + 4 debug
 
 

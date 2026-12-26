@@ -68,6 +68,9 @@ from red_team.orchestrator.memory import AttemptOutcome
 
 LOGIN_STEP: Final = "s1"
 ATTACK_STEP: Final = "s2"
+#: boolean_diff's second attack step (the false-predicate request, alongside ATTACK_STEP's
+#: true-predicate one -- both assert evidence_observed against the same baseline).
+FALSE_PREDICATE_STEP: Final = "s3"
 DEFAULT_TIMEOUT_MS: Final = 5000
 #: contexts where a reflected marker can reach script execution given the right break-out
 _EXECUTABLE_CONTEXTS: Final = frozenset(
@@ -188,18 +191,28 @@ class BooleanSqliHypothesis:
 
     No DB error and no timing change -- the tell is a content difference between a predicate
     that is always true (behaves like the benign baseline) and one that is always false
-    (differs). PoC v1.0 has no content-diff evidence type, so a confirmed hit is reported as
-    a weakness pending the ADR-005 decision, never exported as a Finding.
+    (differs). Exported with ADR-005's ``boolean_diff`` evidence type: the true-predicate step
+    asserts ``evidence_observed`` false (matches the baseline) and the false-predicate step
+    asserts it true (diverges), both against the same
+    :class:`~red_team.verification.timing_probe.ContentSampler` baseline.
     """
 
+    asset_id: str
     endpoint: Endpoint
     base_url: str
     param: str
     true_value: str  # a predicate that is always true, e.g. 1' AND '1'='1
     false_value: str  # a predicate that is always false, e.g. 1' AND '1'='2
+    control_url: str  # a benign authed URL that returns 200 (the control request)
+    vulnerability: VulnInfo
     benign_value: str = "1"  # the un-injected baseline value
     login: LoginSpec | None = None
     technique: str = "sqli.boolean_blind"
+    forbidden_status: int = 403
+    evidence_detail: str = (
+        "the always-true predicate matched the benign baseline while the always-false "
+        "predicate's response diverged from it"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,14 +221,25 @@ class SessionFixationHypothesis:
 
     An attacker who plants a session id before login keeps a valid handle to the victim's
     authenticated session afterwards. The tell: the login does not set a new session cookie,
-    so the planted value survives. PoC v1.0 has no session-handling evidence type, so a
-    confirmed hit is a weakness pending the ADR-005 decision, never exported.
+    so the planted value survives. Exported with ADR-005's ``session_fixation`` evidence
+    type and ``session_check`` verifier (:class:`~red_team.verification.session_probe.
+    SessionCheckProbe`): the login step's own ``Set-Cookie`` is the proof, so no separate
+    control request is needed, but the schema still requires one (reused as the planted
+    cookie's own name=value, which ``_FIXATION_PLANT`` cross-field rule confines to this
+    evidence type only).
     """
 
+    asset_id: str
     login: LoginSpec
+    control_url: str  # a benign authed URL that returns 200 (the control request)
+    vulnerability: VulnInfo
     cookie_name: str = "connect.sid"  # the lab's session cookie
-    planted_value: str = "lab-fixed-session-0001"  # a synthetic attacker-chosen id
+    planted_value: str = "fixation-plant-lab00001"  # must match FIXATION_COOKIE_RE
     technique: str = "session.fixation"
+    forbidden_status: int = 403
+    evidence_detail: str = (
+        "session id not rotated on login: a planted session survived authentication"
+    )
 
 
 Hypothesis = (
@@ -256,9 +280,13 @@ class WebSessionEngine:
             elif isinstance(hypothesis, SqliErrorHypothesis):
                 self._error_sqli(session, hypothesis, tokens)
             elif isinstance(hypothesis, BooleanSqliHypothesis):
-                self._boolean_sqli(session, hypothesis, tokens)
+                candidate = self._boolean_sqli(session, hypothesis, tokens)
+                if candidate is not None:
+                    yield candidate
             elif isinstance(hypothesis, SessionFixationHypothesis):
-                self._session_fixation(session, hypothesis, tokens)
+                candidate = self._session_fixation(session, hypothesis, tokens)
+                if candidate is not None:
+                    yield candidate
             else:
                 self._header_exposure(session, hypothesis, tokens)
 
@@ -512,11 +540,11 @@ class WebSessionEngine:
         self.weaknesses.extend(found)
         session.record(result, AttemptOutcome.CANDIDATE if found else AttemptOutcome.FAILED)
 
-    # ---- boolean-based blind SQLi (weakness, pending ADR-005) ------------------------
+    # ---- boolean-based blind SQLi (content-diff evidence, ADR-005 s5) ----------------
 
     def _boolean_sqli(
         self, session: Session, h: BooleanSqliHypothesis, tokens: dict[str, str | None]
-    ) -> None:
+    ) -> PocCandidate | None:
         token = self._token(session, h.login, tokens)
         headers = _bearer(token) if token else {}
 
@@ -538,31 +566,71 @@ class WebSessionEngine:
         )
         if baseline.skipped or truth.skipped or falsehood.skipped:
             session.record(baseline, AttemptOutcome.FAILED)
-            return
+            return None
         session.record(baseline, AttemptOutcome.FAILED)
-        if is_boolean_blind_sqli(baseline.body, truth.body, falsehood.body):
-            session.record(truth, AttemptOutcome.CANDIDATE)
+        if not is_boolean_blind_sqli(baseline.body, truth.body, falsehood.body):
+            session.record(truth, AttemptOutcome.FAILED)
             session.record(falsehood, AttemptOutcome.FAILED)
+            return None
+        session.record(truth, AttemptOutcome.CANDIDATE)
+        session.record(falsehood, AttemptOutcome.CANDIDATE)
+        if h.login is None:
+            # no auth to build a login step from: report the detection, nothing to export
             self.weaknesses.append(
                 WebWeakness(
                     h.technique,
                     h.base_url,
                     "boolean-based blind SQLi: the always-true predicate matched the benign "
-                    "baseline while the always-false one diverged "
-                    "(confirmed, pending ADR-005 content-diff evidence)",
+                    "baseline while the always-false one diverged (no login configured, so "
+                    "a PoC cannot be built)",
                     "high",
                     truth.status,
                 )
             )
-        else:
-            session.record(truth, AttemptOutcome.FAILED)
-            session.record(falsehood, AttemptOutcome.FAILED)
+            return None
+        return self._boolean_sqli_candidate(session, h)
 
-    # ---- session fixation / hijacking (weakness, pending ADR-005) --------------------
+    def _boolean_sqli_candidate(
+        self, session: Session, h: BooleanSqliHypothesis
+    ) -> PocCandidate:
+        """Login, then the true- and false-predicate requests, both assertions against the
+        same :class:`~red_team.verification.timing_probe.ContentSampler` baseline."""
+        true_url = f"{h.base_url}?{h.param}={quote(h.true_value, safe='')}"
+        false_url = f"{h.base_url}?{h.param}={quote(h.false_value, safe='')}"
+        steps = [
+            _login_step(h.login),
+            _step(ATTACK_STEP, [LOGIN_STEP], "GET", true_url, _bearer_tpl(), expected_status=200),
+            _step(
+                FALSE_PREDICATE_STEP,
+                [LOGIN_STEP],
+                "GET",
+                false_url,
+                _bearer_tpl(),
+                expected_status=200,
+            ),
+        ]
+        data = _candidate_dict(
+            asset_id=h.asset_id,
+            run_id=session.exercise_run_id,
+            vulnerability=h.vulnerability,
+            login=h.login,
+            steps=steps,
+            success=[
+                _assert(ATTACK_STEP, "evidence_observed", "eq", False),
+                _assert(FALSE_PREDICATE_STEP, "evidence_observed", "eq", True),
+            ],
+            failure=[_assert(ATTACK_STEP, "status", "eq", h.forbidden_status)],
+            evidence_type="boolean_diff",
+            evidence_detail=h.evidence_detail,
+            control_url=h.control_url,
+        )
+        return PocCandidate.model_validate(data)
+
+    # ---- session fixation / hijacking (session-check evidence, ADR-005 s6) ----------
 
     def _session_fixation(
         self, session: Session, h: SessionFixationHypothesis, tokens: dict[str, str | None]
-    ) -> None:
+    ) -> PocCandidate | None:
         # authenticate while presenting an attacker-planted session id; a secure app rotates
         # it on login, a vulnerable one keeps it, handing the attacker the authed session
         result = session.send(
@@ -578,25 +646,52 @@ class WebSessionEngine:
             )
         )
         if result.skipped:
-            return
+            return None
         authenticated = result.status == 200
-        if authenticated and session_not_rotated(
+        if not authenticated or not session_not_rotated(
             h.planted_value, result.headers.get("set-cookie"), h.cookie_name
         ):
-            session.record(result, AttemptOutcome.CANDIDATE)
-            self.weaknesses.append(
-                WebWeakness(
-                    h.technique,
-                    h.login.endpoint.url,
-                    "session id not rotated on login: a planted session survived "
-                    "authentication (session fixation/hijacking; "
-                    "confirmed, pending ADR-005 session-handling evidence)",
-                    "high",
-                    result.status,
-                )
-            )
-        else:
             session.record(result, AttemptOutcome.FAILED)
+            return None
+        session.record(result, AttemptOutcome.CANDIDATE)
+        return self._session_fixation_candidate(session, h)
+
+    def _session_fixation_candidate(
+        self, session: Session, h: SessionFixationHypothesis
+    ) -> PocCandidate:
+        """A single login step carrying the planted cookie; the proof is
+        ``evidence_observed`` on that same step, read by
+        :class:`~red_team.verification.session_probe.SessionCheckProbe` off its own
+        ``Set-Cookie`` (module docstring)."""
+        steps = [
+            _step(
+                LOGIN_STEP,
+                [],
+                h.login.endpoint.method.value,
+                h.login.endpoint.url,
+                {
+                    "Content-Type": "application/json",
+                    "Cookie": f"{h.cookie_name}={h.planted_value}",
+                },
+                body=dict(h.login.credentials),
+                expected_status=200,
+                expected_json_path=h.login.token_path,
+                extract={"token": h.login.token_path},
+            )
+        ]
+        data = _candidate_dict(
+            asset_id=h.asset_id,
+            run_id=session.exercise_run_id,
+            vulnerability=h.vulnerability,
+            login=h.login,
+            steps=steps,
+            success=[_assert(LOGIN_STEP, "evidence_observed", "eq", True)],
+            failure=[_assert(LOGIN_STEP, "status", "eq", h.forbidden_status)],
+            evidence_type="session_fixation",
+            evidence_detail=h.evidence_detail,
+            control_url=h.control_url,
+        )
+        return PocCandidate.model_validate(data)
 
 
 # ---- detection analyzers (pure) -------------------------------------------------------

@@ -46,8 +46,10 @@ from red_team.orchestrator.business_logic import (
 from red_team.orchestrator.llm import InsecureOutputHypothesis, LlmLeakHypothesis
 from red_team.orchestrator.web_session import (
     BlindSqliTimingHypothesis,
+    BooleanSqliHypothesis,
     HeaderExposureHypothesis,
     ReflectedXssHypothesis,
+    SessionFixationHypothesis,
     SqliErrorHypothesis,
     SsrfHypothesis,
 )
@@ -59,6 +61,8 @@ WebSessionHypothesis = (
     | HeaderExposureHypothesis
     | SsrfHypothesis
     | BlindSqliTimingHypothesis
+    | BooleanSqliHypothesis
+    | SessionFixationHypothesis
 )
 ApiMobileHypothesis = ObjectAccessHypothesis | JwtValidationHypothesis | DebugEndpointHypothesis
 LlmHypothesis = LlmLeakHypothesis | InsecureOutputHypothesis
@@ -118,6 +122,22 @@ _TIMING_VULN = _vuln(
     6.5,
     "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
 )
+_BOOLEAN_SQLI_VULN = _vuln(
+    "web",
+    "Boolean-based blind SQL injection",
+    "CWE-89",
+    "T1190",
+    6.5,
+    "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+)
+_SESSION_FIXATION_VULN = _vuln(
+    "web",
+    "Session fixation (session id not rotated on login)",
+    "CWE-384",
+    "T1550",
+    8.1,
+    "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N",
+)
 _BOLA_VULN = _vuln(
     "api_mobile",
     "BOLA: cross-account object read on the API",
@@ -156,6 +176,13 @@ class ProbeKit:
     # web
     marker: str = "zqxcanary7k"  # a unique alphanumeric reflection canary
     sql_breaking_value: str = "'"
+    # boolean-based blind SQLi: an always-true and an always-false predicate (ADR-005 s5)
+    sql_true_value: str = "1' AND '1'='1"
+    sql_false_value: str = "1' AND '1'='2"
+    sql_benign_value: str = "1"
+    # session fixation: the attacker-planted session cookie (ADR-005 s6; FIXATION_COOKIE_RE)
+    session_cookie_name: str = "connect.sid"
+    planted_session_value: str = "fixation-plant-lab00001"
     probe_origin: str = "https://attacker.example"
     # blind SSRF: a correlation URL under the lab OOB host; the label ties a callback to a run
     oob_host: str = "oob-listener.lab"
@@ -357,6 +384,20 @@ def web_session_hypotheses(
                     vulnerability=_TIMING_VULN,
                 )
             )
+            out.append(
+                BooleanSqliHypothesis(
+                    asset_id=asset_id,
+                    login=login,
+                    endpoint=endpoint,
+                    base_url=endpoint.url,
+                    param=param,
+                    true_value=kit.sql_true_value,
+                    false_value=kit.sql_false_value,
+                    benign_value=kit.sql_benign_value,
+                    control_url=control,
+                    vulnerability=_BOOLEAN_SQLI_VULN,
+                )
+            )
             if param.lower() in url_sinks:  # only a URL-shaped parameter is an SSRF sink
                 out.append(
                     SsrfHypothesis(
@@ -386,6 +427,17 @@ def web_session_hypotheses(
                 url=asm.target,
                 probe_origin=kit.probe_origin,
                 login=login,
+            )
+        )
+    if login is not None:  # one session-fixation check against the login endpoint (ADR-005 s6)
+        out.append(
+            SessionFixationHypothesis(
+                asset_id=asset_id,
+                login=login,
+                control_url=control,
+                vulnerability=_SESSION_FIXATION_VULN,
+                cookie_name=kit.session_cookie_name,
+                planted_value=kit.planted_session_value,
             )
         )
     return out

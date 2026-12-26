@@ -39,6 +39,8 @@ from red_team.orchestrator.web_session import (
 from red_team.reporting.secrets import SecretStore
 from red_team.verification.oob_probe import InMemoryOobListener, OobCallbackProbe
 from red_team.verification.probes import Observation, ResponseView
+from red_team.verification.session_probe import SessionCheckProbe
+from red_team.verification.timing_probe import ResponseDiffProbe
 from tests.conftest import FIXTURE_DIR, FIXTURE_EXERCISE_RUN_ID, load_json
 from tests.unit.test_replay_engine import StubProbe
 
@@ -54,6 +56,24 @@ XSS_VULN = VulnInfo(
     mitre_attack_id="T1059.007",
     cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
     cvss_score=6.1,
+)
+
+BOOLEAN_SQLI_VULN = VulnInfo(
+    category="web",
+    name="Boolean-based blind SQL injection",
+    cwe="CWE-89",
+    mitre_attack_id="T1190",
+    cvss_vector="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+    cvss_score=6.5,
+)
+
+SESSION_FIXATION_VULN = VulnInfo(
+    category="web",
+    name="Session fixation",
+    cwe="CWE-384",
+    mitre_attack_id="T1550",
+    cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N",
+    cvss_score=8.1,
 )
 
 
@@ -214,18 +234,26 @@ def header_hypothesis(memory: MemoryStore) -> HeaderExposureHypothesis:
 
 def boolean_sqli_hypothesis(memory: MemoryStore) -> BooleanSqliHypothesis:
     return BooleanSqliHypothesis(
+        asset_id=ASSET,
         endpoint=ep(memory, "ep-803"),
         base_url=f"{HOST}/items",
         param="id",
         true_value="1' AND '1'='1",
         false_value="1' AND '1'='2",
+        control_url=f"{HOST}/rest/products",
+        vulnerability=BOOLEAN_SQLI_VULN,
         benign_value="1",
         login=login_spec(memory),
     )
 
 
 def session_hypothesis(memory: MemoryStore) -> SessionFixationHypothesis:
-    return SessionFixationHypothesis(login=login_spec(memory))
+    return SessionFixationHypothesis(
+        asset_id=ASSET,
+        login=login_spec(memory),
+        control_url=f"{HOST}/rest/products",
+        vulnerability=SESSION_FIXATION_VULN,
+    )
 
 
 ASSET = "d8162aaf-6c70-42ed-8e96-7ffa40104d0e"
@@ -298,13 +326,25 @@ def run_probes(engine, memory, guard, correlation, lab, verify, probes, **limits
     )
 
 
-def drive(engine, memory, guard, correlation, lab, verify, **limits):
+def drive(engine, memory, guard, correlation, lab, verify, *, probe=None, **limits):
     return run_engine(
         engine,
         session_for(memory, guard, correlation, lab, **limits),
         verify_transport=verify.transport,
-        probe=StubProbe(),
+        probe=probe if probe is not None else StubProbe(),
     )
+
+
+class _ItemsContentSampler:
+    """The benign ``/items?id=1`` baseline, fetched through the verify lab's own transport
+    (ADR-005 s5's :class:`~red_team.verification.timing_probe.ContentSampler`)."""
+
+    def __init__(self, transport: httpx.MockTransport, base_url: str) -> None:
+        self._client = httpx.Client(transport=transport)
+        self._base_url = base_url
+
+    def baseline(self, response: ResponseView) -> bytes | None:
+        return self._client.get(f"{self._base_url}?id=1").content
 
 
 # ---- pure analyzers -----------------------------------------------------------------------
@@ -470,16 +510,18 @@ def test_session_not_rotated(set_cookie, expected) -> None:
     assert session_not_rotated("planted-x", set_cookie, "connect.sid") is expected
 
 
-def test_boolean_blind_sqli_is_detected_as_a_weakness_not_a_finding(
-    memory, guard, correlation
-) -> None:
+def test_boolean_blind_sqli_is_verified_and_exported(memory, guard, correlation) -> None:
+    lab = WebLab()
+    sampler = _ItemsContentSampler(lab.transport, f"{HOST}/items")
+    probe = ResponseDiffProbe(content_sampler=sampler)
     engine = WebSessionEngine([boolean_sqli_hypothesis(memory)])
-    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
-    assert run.verified == ()  # never exported: v1.0 has no content-diff evidence type
-    assert len(engine.weaknesses) == 1
-    w = engine.weaknesses[0]
-    assert w.technique == "sqli.boolean_blind" and w.severity == "high"
-    assert "pending ADR-005" in w.detail
+    run = drive(engine, memory, guard, correlation, lab, lab, probe=probe)
+    assert engine.weaknesses == []  # exported as a Finding, not a weakness (ADR-005 s5)
+    assert len(run.verified) == 1
+    poc = run.verified[0]
+    assert poc.evidence.type is EvidenceType.BOOLEAN_DIFF
+    assert poc.replay.result is ReplayResult.VULNERABLE
+    assert poc.replay.verifier is Verifier.RESPONSE_DIFF
 
 
 def test_a_parameterised_query_shows_no_boolean_blind_weakness(memory, guard, correlation) -> None:
@@ -488,16 +530,18 @@ def test_a_parameterised_query_shows_no_boolean_blind_weakness(memory, guard, co
     assert engine.weaknesses == []
 
 
-def test_session_fixation_is_detected_as_a_weakness_not_a_finding(
-    memory, guard, correlation
-) -> None:
-    engine = WebSessionEngine([session_hypothesis(memory)])
-    run = drive(engine, memory, guard, correlation, WebLab(), WebLab())
-    assert run.verified == ()  # never exported: v1.0 has no session-handling evidence type
-    assert len(engine.weaknesses) == 1
-    w = engine.weaknesses[0]
-    assert w.technique == "session.fixation" and w.severity == "high"
-    assert "pending ADR-005" in w.detail
+def test_session_fixation_is_verified_and_exported(memory, guard, correlation) -> None:
+    lab = WebLab()
+    h = session_hypothesis(memory)
+    probe = SessionCheckProbe(h.cookie_name, h.planted_value)
+    engine = WebSessionEngine([h])
+    run = drive(engine, memory, guard, correlation, lab, lab, probe=probe)
+    assert engine.weaknesses == []  # exported as a Finding, not a weakness (ADR-005 s6)
+    assert len(run.verified) == 1
+    poc = run.verified[0]
+    assert poc.evidence.type is EvidenceType.SESSION_FIXATION
+    assert poc.replay.result is ReplayResult.VULNERABLE
+    assert poc.replay.verifier is Verifier.SESSION_CHECK
 
 
 def test_a_rotated_session_shows_no_fixation_weakness(memory, guard, correlation) -> None:
@@ -521,7 +565,7 @@ def test_boolean_blind_probe_skipped_when_already_tried(memory, guard, correlati
 def test_session_fixation_probe_skipped_when_already_tried(memory, guard, correlation) -> None:
     memory.record_attempt(  # the planted-session login was attempted in an earlier turn
         ep(memory, "ep-001"),
-        {"login": dict(CREDS), "planted_session": "lab-fixed-session-0001"},
+        {"login": dict(CREDS), "planted_session": "fixation-plant-lab00001"},
         technique="session.fixation",
         outcome=AttemptOutcome.FAILED,
     )
@@ -537,7 +581,7 @@ def test_the_planted_session_id_is_not_treated_as_a_secret_but_rides_the_cookie(
     engine = WebSessionEngine([session_hypothesis(memory)])
     drive(engine, memory, guard, correlation, lab, WebLab())
     login = next(r for r in lab.requests if r.url.path == "/rest/user/login")
-    assert login.headers["Cookie"] == "connect.sid=lab-fixed-session-0001"
+    assert login.headers["Cookie"] == "connect.sid=fixation-plant-lab00001"
 
 
 # ---- combined + harness integration -------------------------------------------------------
