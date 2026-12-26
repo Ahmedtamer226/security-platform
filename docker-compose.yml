@@ -25,6 +25,16 @@ include:
     project_directory: .
 
 services:
+  # Blue reads GRC's asset registry (API-01) at startup. GRC's /health passes only after its
+  # lifespan has created the schema and seeded the asset registry, so service_healthy here
+  # means "ready", not merely "running". required:false keeps Blue runnable when GRC is not
+  # in the run (standalone/fixtures). Fixes the Blue startup race -- no code or contract change.
+  blue:
+    depends_on:
+      grc:
+        condition: service_healthy
+        required: false
+
   # The local LLM for Red's advisory planner (A-03) and Blue's triage brief. core only: the
   # lab networks cannot reach it (STD s.8), and it is not published. Pinned (STD s.12).
   ollama:
