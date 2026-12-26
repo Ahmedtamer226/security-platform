@@ -23,7 +23,8 @@ Two replayers implement the same interface:
 * :class:`LabTwinReplayer` - a deterministic *lab twin* for Standalone Mode and tests:
   the target answers as the PoC says a vulnerable target answers, unless the current
   ``containment.json`` (matched by :func:`blue_team.soar.vpatch.blocked`, the same logic
-  the nginx proxy uses) blocks the request. It never sends a packet.
+  the nginx proxy uses) blocks the request. It never sends a packet, so its verdict is a
+  prediction: the service logs it and never reports it in ``poc_retests[]``.
 """
 
 from __future__ import annotations
@@ -113,6 +114,7 @@ def _vulnerable_value(assertions: list[dict], step_id: str, json_path: str | Non
 
 class LabTwinReplayer:
     name = "lab-twin"
+    simulated = True  # a prediction, not evidence about the target
 
     def __init__(self, rules_provider, src_ip: str = BLUE_LAB_IP):
         self.rules_provider = rules_provider  # () -> list[rule dict] (current containment.json)
@@ -230,11 +232,16 @@ class RedLibraryReplayer:
 
     name = "red-replay-library"
 
-    def __init__(self, guard, transport_factory, probe=None):
+    def __init__(self, guard, transport_factory, probe=None, *, live: bool = False):
         from red_team.models.poc import PocReplay  # noqa: F401 - fail early if not installed
         self.guard = guard
         self.transport_factory = transport_factory
         self.probe = probe
+        # False keeps this adapter itself safe by default (an httpx.MockTransport only);
+        # Blue sets this True only when BLUE_LIVE_REPLAY opts into the approved lab
+        # transport (red_team.scope.require_replay_transport enforces the same gate Red
+        # uses for its own live runs).
+        self.live = live
 
     def replay(self, poc: dict, *, exercise_run_id: str) -> RetestOutcome:
         from red_team.models.poc import PocReplay
@@ -242,7 +249,7 @@ class RedLibraryReplayer:
 
         model = PocReplay.model_validate(poc)
         out = red_replay(model, guard=self.guard, transport=self.transport_factory(),
-                         probe=self.probe, exercise_run_id=exercise_run_id)
+                         probe=self.probe, exercise_run_id=exercise_run_id, live=self.live)
         return RetestOutcome(str(model.poc_id), str(model.finding_id), str(out.result.value),
                              str(out.control_check.value), out.reason, fmt_utc(now_utc()), self.name)
 

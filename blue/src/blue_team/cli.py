@@ -61,8 +61,11 @@ def cmd_evaluate(args) -> int:
     from blue_team.evaluation.confusion import evaluate, write_report
 
     m = get_model(Path(args.model))
-    if args.threshold is not None:
-        m.threshold = args.threshold
+    # Report the detector as the service runs it: the configured threshold.
+    m.threshold = args.threshold if args.threshold is not None else float(
+        # Offline: it also runs while the image is built, where no MODE is set.
+        load_settings(env={**os.environ, "MODE": os.environ.get("MODE") or "standalone"})
+        .detection.get("ml_threshold", m.threshold))
     res = evaluate(m, args.scenarios)
     for p in write_report(res, Path(args.out)):
         print("wrote", p)
@@ -90,6 +93,16 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_requeue(args) -> int:
+    """Put dead-lettered GRC messages back in the outbox; the running service sends them."""
+    from blue_team.integration.grc_client import HttpGrc
+
+    state = Path(os.environ.get("BLUE_STATE_DIR") or BLUE_ROOT / "state")
+    n = HttpGrc("http://unused", "", state / "outbox.jsonl").requeue_dead_letters()
+    print(f"requeued {n} message(s) from {state}")
+    return 0
+
+
 def cmd_demo(args) -> int:
     """The Blue part of the Purple demo, printed step by step."""
     from blue_team.samples import generate_scenario, write_scenario
@@ -110,13 +123,13 @@ def cmd_demo(args) -> int:
     web = next((r for r in recs if r.intent and r.intent.action.value == "virtual_patch"), None)
     if web:
         say("3. Retest Red's PoCs BEFORE the virtual patch (M07-04)")
-        print([x["result"] for x in svc.retest(web.incident_id).poc_retests])
+        print([h["detail"] for h in svc.retest(web.incident_id).history if h["action"].startswith("poc_")])
         say("4. Human approval of the tier-2 virtual patch by soc-analyst-01")
         svc.approve(web.incident_id, "soc-analyst-01")
         print(web.status, [d.detail for d in web.driver_results])
         say("5. Retest AFTER the patch")
         r = svc.retest(web.incident_id)
-        print([x["result"] for x in r.poc_retests], "control checks:", [x["control_check"] for x in r.poc_retests])
+        print([h["detail"] for h in r.history if h["action"].startswith("poc_")][-len(r.related_finding_ids):])
     for r in recs:
         if r.status == "pending_approval" and r.primary.source == "R-AUTH-001":
             say("6. Human approval of isolating the spraying workstation (protects tier-1 DC)")
@@ -171,12 +184,13 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo")
     d.add_argument("--logs", default=str(BLUE_ROOT / "samples"))
     d.add_argument("--state", default=str(BLUE_ROOT / "state" / "demo"))
+    sub.add_parser("requeue", help="resend dead-lettered GRC messages")
     s = sub.add_parser("serve")
     s.add_argument("--host", default="0.0.0.0")  # noqa: S104 - container; host port binds 127.0.0.1
     s.add_argument("--port", type=int, default=8000)
     args = p.parse_args(argv)
     return {"generate-samples": cmd_generate, "train": cmd_train, "evaluate": cmd_evaluate, "run": cmd_run,
-            "demo": cmd_demo, "serve": cmd_serve}[args.cmd](args)
+            "demo": cmd_demo, "serve": cmd_serve, "requeue": cmd_requeue}[args.cmd](args)
 
 
 if __name__ == "__main__":

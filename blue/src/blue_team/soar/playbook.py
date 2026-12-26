@@ -32,7 +32,7 @@ def _is_ip(v: str | None) -> bool:
 
 
 def plan_intent(alert: Alert, incident_id: str, playbooks: dict, assets: AssetRegistry,
-                unknown_tier: int = 4) -> tuple[ContainmentIntent | None, str]:
+                unknown_tier: int = 1) -> tuple[ContainmentIntent | None, str]:
     pb = playbooks.get(alert.source) or playbooks.get("ML")
     if not pb:
         return None, "no playbook for this detection"
@@ -75,9 +75,14 @@ def plan_intent(alert: Alert, incident_id: str, playbooks: dict, assets: AssetRe
         # tier-4 workstation to protect a tier-1 domain controller still needs a human, and
         # GRC requires approved_by for executed containment on tier 1-2 assets (STD s.6.3).
         tier = min(tier, alert.asset_tier)
+        # The thing being contained, and the asset the alert is about, must both be in the
+        # registry before anything may happen without a human.
+        target_key = value.split("|")[0] if kind is TargetKind.WEB_PATH else value
+        registered = bool(alert.asset_id) and (kind is TargetKind.USER or assets.find(target_key) is not None)
         intent = ContainmentIntent(action, kind, value, tier, alert.confidence, incident_id, alert.alert_id,
                                    reason=f"{alert.name} ({', '.join(alert.mitre_ids)})",
-                                   tags=("payload",) if action is Action.VIRTUAL_PATCH else ())
+                                   tags=("payload",) if action is Action.VIRTUAL_PATCH else (),
+                                   registered=registered)
         return intent, "planned"
     except (IntentError, ValueError) as e:
         return None, f"target refused by validation: {e}"

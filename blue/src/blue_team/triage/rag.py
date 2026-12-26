@@ -32,7 +32,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -168,6 +168,21 @@ class Triage:
             raise ValueError("LLM answer does not match the brief schema")
         return brief, int(data.get("prompt_eval_count", 0)), int(data.get("eval_count", 0))
 
+    def incident_brief(self, alerts: list, asset: AssetProfile | None) -> tuple[str, str]:
+        """M06-04: one brief for the whole correlated incident (all alerts + the asset)."""
+        primary = alerts[0]
+        if len(alerts) == 1:
+            return primary.triage_brief or "", primary.triage_engine or "template"
+        reasons = [r for a in alerts for r in a.xai.get("rule_reasons", [])]
+        together = replace(
+            primary,
+            name=" + ".join(dict.fromkeys(a.name for a in alerts)),
+            mitre_ids=list(dict.fromkeys(m for a in alerts for m in a.mitre_ids)),
+            evidence=[e for a in alerts for e in a.evidence[:2]],
+            xai={**primary.xai, "rule_reasons": reasons},
+        )
+        return self.brief(together, asset)
+
     def brief(self, alert, asset: AssetProfile | None) -> tuple[str, str]:
         query = " ".join([alert.name, *alert.mitre_ids, *alert.xai.get("rule_reasons", []),
                           *(f["feature"] for f in alert.xai.get("top_features", []))])
@@ -185,6 +200,10 @@ class Triage:
         if result is None:
             result = template_brief(alert, asset, techniques)
         steps = "; ".join(str(s) for s in result.get("next_steps", [])[:5])
+        # why these steps: the retrieved guidance they come from
+        why = (f"from {techniques[0].id} response guidance" if engine == "template" and techniques
+               else "AI-suggested from the evidence and MITRE context" if engine != "template"
+               else "no matching guidance")
         refs = ", ".join(t.id for t in techniques)
-        text = f"{result['summary']} Impact: {result['likely_impact']} Next steps: {steps}. (MITRE context: {refs})"
+        text = f"{result['summary']} Impact: {result['likely_impact']} Next steps ({why}): {steps}. (MITRE context: {refs})"
         return text[:1500], engine

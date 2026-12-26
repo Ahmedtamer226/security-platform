@@ -16,7 +16,9 @@ Suggested auditd rules (``/etc/audit/rules.d/blue.rules``)::
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from blue_team.collectors.kv import parse_kv
@@ -38,6 +40,37 @@ _ARP = re.compile(
     r"(?P<mac>[0-9a-f:]{17})(?:\s+\((?P<old>[0-9a-f:]{17})\))?"
 )
 _AUDIT_TS = re.compile(r"msg=audit\((?P<ts>\d+\.\d+):\d+\)")
+_AUDIT_ID = re.compile(r"^(?:node=(?P<node>\S+) )?type=(?P<type>\S+) msg=audit\((?P<id>\d+\.\d+:\d+)\)")
+
+
+def merge_audit_records(lines: Iterable[str]) -> list[str]:
+    """One line per auditd event: real auditd writes SYSCALL, SOCKADDR, PATH ... records
+    that share ``audit(time:serial)``. The SYSCALL record goes first, so its fields win."""
+    events: dict[tuple, list[str]] = {}
+    for n, line in enumerate(lines):
+        line = line.rstrip("\r\n").replace("\x1d", " ")  # enriched-format separator
+        m = _AUDIT_ID.match(line)
+        group = events.setdefault((m["node"], m["id"]) if m else (None, n), [])
+        if m and m["type"] == "SYSCALL":
+            group.insert(0, line)
+        else:
+            group.append(line)
+    return [" ".join(records) for records in events.values()]
+
+
+def _decode_saddr(saddr: str) -> tuple[str, int] | None:
+    """(ip, port) from a raw ``sockaddr`` in hex; None for non-IP sockets (unix, netlink)."""
+    try:
+        raw = bytes.fromhex(saddr)
+    except ValueError:
+        return None
+    family = int.from_bytes(raw[:2], "little")
+    if family == 2 and len(raw) >= 8:  # AF_INET
+        return str(ipaddress.IPv4Address(raw[4:8])), int.from_bytes(raw[2:4], "big")
+    if family == 10 and len(raw) >= 24:  # AF_INET6
+        ip = ipaddress.IPv6Address(raw[8:24])
+        return str(ip.ipv4_mapped or ip), int.from_bytes(raw[2:4], "big")
+    return None
 
 
 def _syslog_header(line: str, year: int) -> tuple[datetime, str, str, str] | None:
@@ -107,7 +140,7 @@ def parse_syslog(line: str, year: int | None = None) -> NormalizedEvent | None:
 
 def parse_auditd(line: str, host: str = "linux-host") -> NormalizedEvent | None:
     line = line.rstrip("\n")
-    if not line.startswith("type="):
+    if not line.startswith(("type=", "node=")):
         return None
     ts_m = _AUDIT_TS.search(line)
     if not ts_m:
@@ -118,7 +151,7 @@ def parse_auditd(line: str, host: str = "linux-host") -> NormalizedEvent | None:
         return None
     ts = datetime.fromtimestamp(float(ts_m["ts"]), tz=UTC)
     hostname = kv.get("node", host)
-    common = dict(event_code=f"auditd_{key}", user=kv.get("auid_name") or kv.get("uid"),
+    common = dict(event_code=f"auditd_{key}", user=kv.get("auid_name") or kv.get("AUID") or kv.get("uid"),
                   process=kv.get("exe") or kv.get("comm"), outcome="success" if kv.get("success", "yes") == "yes" else "failure")
     if key == "cron_persist":
         return _base(SourceType.LINUX_AUDITD, line, ts, hostname, category=Category.PERSISTENCE,
@@ -127,7 +160,14 @@ def parse_auditd(line: str, host: str = "linux-host") -> NormalizedEvent | None:
         return _base(SourceType.LINUX_AUDITD, line, ts, hostname, category=Category.PERSISTENCE,
                      action="systemd_unit_modified", mitre_hint="T1543.002", **common)
     if key == "outbound_conn":
+        if "saddr" in kv:  # real auditd: the SOCKADDR record of the same event
+            address = _decode_saddr(kv["saddr"])
+            if address is None:
+                return None
+            dst_ip, dst_port = address
+        else:
+            dst_ip = kv.get("daddr")
+            dst_port = int(kv["dport"]) if kv.get("dport", "").isdigit() else None
         return _base(SourceType.LINUX_AUDITD, line, ts, hostname, category=Category.NETWORK,
-                     action="outbound_connect", dst_ip=kv.get("daddr"),
-                     dst_port=int(kv["dport"]) if kv.get("dport", "").isdigit() else None, **common)
+                     action="outbound_connect", dst_ip=dst_ip, dst_port=dst_port, **common)
     return None

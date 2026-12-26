@@ -40,6 +40,8 @@ FEATURE_TEXT = {
     "priv_esc_events": "root shells via sudo", "persistence_events": "persistence changes",
     "unusual_port_conns": "connections to unusual ports", "arp_changes": "MAC address changes",
     "ids_alerts": "IDS signature hits",
+    "lateral_host_fanout": "hosts logged on to", "lateral_new_edges": "new account-to-host paths",
+    "lateral_graph_reach": "hosts reached by the same accounts",
 }
 
 
@@ -142,8 +144,14 @@ class DetectionEngine:
             top = exp.top(FEATURES, w.vector, k=6)
             base = round(exp.base_value, 4)
             engine = exp.engine
+        model, score = self.model.version, round(verdict.score, 4) if verdict else None
+        if not top and rule_id:
+            # No ML window: the rule is the only contributor, so its Shapley value is the whole
+            # confidence (one player: phi = v(rule) - v(nothing)).
+            model, score, base, engine = "correlation-rules", RULE_CONFIDENCE, 0.0, "rule-contribution"
+            top = [{"feature": f"rule:{rule_id}", "value": 1.0, "shap": RULE_CONFIDENCE}]
         return {
-            "model": self.model.version, "score": round(verdict.score, 4) if verdict else None,
+            "model": model, "score": score,
             "base_value": base, "shap_engine": engine, "top_features": top,
             "rule_id": rule_id, "rule_reasons": reasons,
             "summary": summarize(name, top, reasons),
@@ -248,6 +256,8 @@ class DetectionEngine:
             return ["T1558.003"]
         if f["auth_fail_count"] > 0:
             return ["T1110.003"]
+        if f["lateral_host_fanout"] >= 3:
+            return ["T1021"]
         if f["web_payload_hits"] > 0 or f["web_distinct_object_ids"] > 0:
             return ["T1190"]
         if f["persistence_events"] > 0 or f["priv_esc_events"] > 0:

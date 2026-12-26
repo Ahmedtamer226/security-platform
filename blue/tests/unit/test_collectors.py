@@ -107,3 +107,31 @@ def test_directory_normalization_is_sorted_deduplicated_and_complete(tmp_path, s
     assert sum(1 for e in events if sc.truth.get(e.event_id)) == attack_lines
     for e in events[:200]:
         jsonschema.validate(e.to_json(), schemas["event"])
+
+
+def test_real_auditd_multi_record_events():
+    """Records as auditd writes them: split by serial, address only in SOCKADDR."""
+    def rec(kind, serial, rest):
+        return f"type={kind} msg=audit(1765796400.000:{serial}): {rest}"
+
+    lines = [
+        rec("SYSCALL", 7, 'arch=c000003e syscall=42 success=yes auid=1000 uid=0 comm="nc" '
+                          'exe="/usr/bin/nc" key="outbound_conn"\x1dAUID="alice"'),
+        rec("SOCKADDR", 7, "saddr=0200115CAC1600630000000000000000"),
+        rec("PROCTITLE", 7, "proctitle=6E63"),
+        rec("SYSCALL", 8, 'syscall=42 success=yes comm="curl" key="outbound_conn"'),
+        rec("SOCKADDR", 8, "saddr=0A0001BB00000000" + "20010DB8" + "0" * 22 + "01" + "00000000"),
+        rec("SYSCALL", 9, 'syscall=42 success=yes comm="systemd" key="outbound_conn"'),
+        rec("SOCKADDR", 9, "saddr=01002F72756E2F7800"),
+        rec("SYSCALL", 10, 'syscall=257 success=yes comm="vim" key="systemd_persist"'),
+        rec("PATH", 10, 'item=0 name="/etc/systemd/system/x.service"'),
+    ]
+    report = IngestReport()
+    out = normalize_lines(SourceType.LINUX_AUDITD, lines, report, host="web01")
+    assert [(e.action, e.dst_ip, e.dst_port) for e in out] == [
+        ("outbound_connect", "172.22.0.99", 4444),
+        ("outbound_connect", "2001:db8::1", 443),
+        ("systemd_unit_modified", None, None),
+    ]
+    assert out[0].process == "/usr/bin/nc" and out[0].user == "alice"
+    assert report.skipped["linux_auditd"] == 1 and not report.errors  # the unix socket

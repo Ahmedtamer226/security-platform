@@ -206,7 +206,7 @@ def _benign(sc: Scenario, rng: random.Random, users: list[str], minutes: int, vo
     for m in range(0, minutes, 5):
         _syslog(sc, t0 + timedelta(minutes=m), WEB01[0], "CRON", "(root) CMD (/usr/local/bin/logrotate-lab)", None)
     _syslog(sc, t0 + timedelta(minutes=2), "gw01", "arpwatch",
-            f"new station 172.22.0.75 00:50:56:aa:10:75 eth0", None)
+            "new station 172.22.0.75 00:50:56:aa:10:75 eth0", None)
 
 
 # ---- attacks --------------------------------------------------------------------
@@ -312,6 +312,27 @@ def _a6_linux(sc: Scenario, rng: random.Random, at: datetime) -> None:
                        "end": _iso(at + timedelta(seconds=90))})
 
 
+def _a7_lateral(sc: Scenario, rng: random.Random, at: datetime) -> None:
+    """One stolen account walks from a workstation to many hosts it never used."""
+    source = rng.choice(WORKSTATIONS)
+    targets = [h for h, _ in [DC, WEB01, *WORKSTATIONS] if h != source[0]]
+    rng.shuffle(targets)
+    t = at
+    for host in targets[: rng.randint(3, len(targets))]:
+        _win(sc, t, 4624, host, {"TargetUserName": "svc.backup", "IpAddress": source[1], "LogonType": "3"}, "A7")
+        t += timedelta(seconds=rng.randint(5, 40))
+    sc.attacks.append({"attack_id": "A7", "mitre": "T1021", "name": "Lateral movement",
+                       "entity": source[1], "asset": source[0], "start": _iso(at), "end": _iso(t)})
+
+
+def _b1_maintenance(sc: Scenario, rng: random.Random, at: datetime) -> None:
+    """Benign hard negative: an administrator logging on to one or two servers."""
+    hosts = rng.sample([DC[0], WEB01[0]], rng.randint(1, 2))
+    for k, host in enumerate(hosts):
+        _win(sc, at + timedelta(seconds=30 * k), 4624, host,
+             {"TargetUserName": "admin.it", "IpAddress": WORKSTATIONS[2][1], "LogonType": "10"}, None)
+
+
 def generate_scenario(seed: int = 7, start: datetime | None = None, *, variant: int = 0,
                       volume: float = 1.0, run_id: str = FIXTURE_EXERCISE_RUN_ID,
                       attacks: tuple[str, ...] = ("A1", "A2", "A3", "A4", "A5", "A6")) -> Scenario:
@@ -335,6 +356,12 @@ def generate_scenario(seed: int = 7, start: datetime | None = None, *, variant: 
         _a5_web(sc, rng, jitter(40), variant, run_id)
     if "A6" in attacks:
         _a6_linux(sc, rng, jitter(50))
+    # Opt-in (datasets use them; the default demo hour stays byte-identical).
+    if "A7" in attacks:
+        _a7_lateral(sc, rng, jitter(55))
+    if "B1" in attacks:
+        for minute in (5, 35):
+            _b1_maintenance(sc, rng, jitter(minute))
     return sc
 
 

@@ -20,7 +20,7 @@ from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 from blue_team.detection.features import FEATURES
 
-MODEL_VERSION = "blue-rf-1.0"
+MODEL_VERSION = "blue-rf-1.2"
 
 
 @dataclass
@@ -67,7 +67,7 @@ class DetectorModel:
     @staticmethod
     def load(path: Path) -> DetectorModel:
         model = joblib.load(path)
-        if not isinstance(model, DetectorModel) or tuple(model.features) != FEATURES:
+        if not isinstance(model, DetectorModel) or tuple(model.features) != FEATURES or model.version != MODEL_VERSION:
             raise ValueError("model file does not match the current feature list; retrain it")
         return model
 
@@ -75,8 +75,10 @@ class DetectorModel:
 def train(X: np.ndarray, y: np.ndarray, *, threshold: float = 0.5, seed: int = 42) -> DetectorModel:
     if len(set(y.tolist())) < 2:
         raise ValueError("training data needs both benign and malicious windows")
-    clf = RandomForestClassifier(n_estimators=150, max_depth=6, class_weight="balanced",
-                                 min_samples_leaf=2, random_state=seed, n_jobs=1)
+    # Chosen on the validation set (dataset.validation_set), never on the test set. Half the
+    # features per split lets the lateral-movement graph features reach more splits.
+    clf = RandomForestClassifier(n_estimators=150, max_depth=10, max_features=0.5, class_weight="balanced",
+                                 min_samples_leaf=1, random_state=seed, n_jobs=1)
     clf.fit(X, y)
     iso = IsolationForest(n_estimators=200, random_state=seed, contamination="auto").fit(X)
     train_nov = -iso.score_samples(X)

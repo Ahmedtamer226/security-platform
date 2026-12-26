@@ -18,10 +18,18 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
       EXERCISE_RUN_ID: ${EXERCISE_RUN_ID:-66f67171-8704-4437-9b92-de4f9b4715af}
-      BLUE_LOG_DIR: ${BLUE_LOG_DIR:-/app/blue/samples}   # integrated: /var/log/lab
+      BLUE_LOG_DIR: ${BLUE_LOG_DIR:-}   # empty: standalone = bundled samples, integrated = /var/log/lab
       BLUE_CONTAINMENT_FILE: /var/lib/blue/containment.json
       BLUE_STATE_DIR: /app/blue/state
-      BLUE_AUTO_INGEST_SEC: ${BLUE_AUTO_INGEST_SEC:-0}
+      BLUE_AUTO_INGEST_SEC: ${BLUE_AUTO_INGEST_SEC:-}   # empty: 30 s integrated, off standalone
+      # Standalone only: without it every approve/reject/rollback is refused (fail closed).
+      BLUE_ANALYST_TOKEN: ${BLUE_ANALYST_TOKEN:-}
+      # M05-01 live intake, off unless set. Syslog also needs the sender allow-list, and a
+      # published port (e.g. "172.20.0.11:5514:5514/udp") for senders outside this network.
+      BLUE_INGEST_TOKEN: ${BLUE_INGEST_TOKEN:-}
+      BLUE_CORS_ORIGINS: ${BLUE_CORS_ORIGINS:-}   # empty: the shipped UIs only
+      BLUE_SYSLOG_PORT: ${BLUE_SYSLOG_PORT:-}
+      BLUE_SYSLOG_ALLOW: ${BLUE_SYSLOG_ALLOW:-}
       BLUE_LLM_USAGE_FILE: /var/lib/llm-usage/blue.jsonl
     ports: ["127.0.0.1:8003:8000"]
     volumes:
@@ -31,6 +39,7 @@ services:
     networks:
       core: {}
       lab: {ipv4_address: 172.20.0.11}
+    restart: unless-stopped
 
   # Synthetic Windows/AD, Linux, FortiGate and Suricata logs for the lab (A-01: synthetic).
   # Writes the last hour of telemetry into the shared lab-logs volume, next to the proxy log.

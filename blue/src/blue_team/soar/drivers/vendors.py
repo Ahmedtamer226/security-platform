@@ -140,3 +140,64 @@ class ActiveDirectoryDriver:
         rc = self.runner(argv)
         return DriverResult(self.name, result.action, "rolled_back" if rc == 0 else "failed", f"exit {rc}",
                             shlex.join(argv), result.rule_id)
+
+
+class _CommandDriver:
+    """Shared dry-run/execute/rollback flow for drivers that are a list of argv commands.
+
+    Without a ``runner`` (no device in the lab) every result is ``simulated``.
+    """
+
+    name = ""
+    supported = frozenset({Action.BLOCK_IP, Action.ISOLATE_HOST})
+
+    def __init__(self, resolve_host=None, runner: Callable[[list[str]], int] | None = None):
+        self.resolve_host = resolve_host or (lambda h: None)
+        self.runner = runner
+
+    def commands(self, action: Action, ip: str, tag: str) -> tuple[list[list[str]], list[list[str]]]:
+        raise NotImplementedError
+
+    def execute(self, intent: ContainmentIntent, *, dry_run: bool = True) -> DriverResult:
+        ip = intent.value if intent.kind is TargetKind.IP else self.resolve_host(intent.value)
+        if not ip:
+            return DriverResult(self.name, intent.action.value, "failed", f"cannot resolve {intent.value}")
+        do, undo = self.commands(intent.action, ip, f"blue-{intent.incident_id[:8]}")
+        text = " && ".join(shlex.join(c) for c in do)
+        rid = short_rule_id(intent.incident_id, self.name, text)
+        extra = {"undo": undo}
+        if dry_run or self.runner is None:
+            return DriverResult(self.name, intent.action.value, "simulated", "dry run (no device in lab)",
+                                text, rid, extra)
+        rc = next((code for argv in do if (code := self.runner(argv)) != 0), 0)
+        return DriverResult(self.name, intent.action.value, "executed" if rc == 0 else "failed", f"exit {rc}",
+                            text, rid, extra)
+
+    def rollback(self, result: DriverResult, *, dry_run: bool = True) -> DriverResult:
+        undo = result.extra.get("undo") or []
+        text = " && ".join(shlex.join(c) for c in undo)
+        if dry_run or self.runner is None:
+            return DriverResult(self.name, result.action, "simulated", "dry run rollback", text, result.rule_id)
+        rc = next((code for argv in undo if (code := self.runner(argv)) != 0), 0)
+        return DriverResult(self.name, result.action, "rolled_back" if rc == 0 else "failed", f"exit {rc}",
+                            text, result.rule_id)
+
+
+class CiscoAsaDriver(_CommandDriver):
+    """Cisco ASA ``shun``: drops all traffic from the address."""
+
+    name = "cisco_asa"
+
+    def commands(self, action, ip, tag):
+        return [["shun", ip]], [["no", "shun", ip]]
+
+
+class WindowsFirewallDriver(_CommandDriver):
+    name = "windows_firewall"
+
+    def commands(self, action, ip, tag):
+        directions = ["in"] if action is Action.BLOCK_IP else ["in", "out"]
+        base = ["netsh", "advfirewall", "firewall"]
+        return ([[*base, "add", "rule", f"name={tag}-{d}", f"dir={d}", "action=block", f"remoteip={ip}"]
+                 for d in directions],
+                [[*base, "delete", "rule", f"name={tag}-{d}"] for d in directions])

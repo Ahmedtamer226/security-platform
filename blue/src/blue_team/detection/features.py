@@ -45,6 +45,10 @@ FEATURES: tuple[str, ...] = (
     "unusual_port_conns",       # outbound connections to rare ports (auditd + firewall)
     "arp_changes",              # MAC changes / flip-flops for an IP
     "ids_alerts",               # IDS signature hits (Suricata / FortiGate IPS)
+    # Lateral-movement graph (account -> host edges from successful logons, M06-02).
+    "lateral_host_fanout",      # hosts the entity logged on to in this window
+    "lateral_new_edges",        # account->host edges never seen before this window
+    "lateral_graph_reach",      # hosts reached so far by the accounts used in this window
 )
 
 FORBIDDEN_FEATURE_KEYS = frozenset({"exercise_run_id", "attack_stage", "correlation", "x_exercise_run_id"})
@@ -97,11 +101,24 @@ def build_windows(events: Iterable[NormalizedEvent]) -> list[Window]:
             continue
         groups[(ent, _window_start(ev.timestamp_utc))].append(body)
     windows = []
+    graph: dict[str, set[str]] = defaultdict(set)  # account -> hosts, built up in time order
     for (ent, start), bodies in sorted(groups.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         w = Window(ent, start, [b["event_id"] for b in bodies], {b["host_id"] for b in bodies if b.get("host_id")})
         w.vector = vectorize(bodies)
+        edges = {(user, host) for user, host in map(_logon_edge, bodies) if user}
+        new = {(user, host) for user, host in edges if host not in graph[user]}
+        for user, host in edges:
+            graph[user].add(host)
+        w.vector[FEATURES.index("lateral_new_edges")] = len(new)
+        w.vector[FEATURES.index("lateral_graph_reach")] = len(set().union(*(graph[u] for u, _ in edges)) if edges else ())
         windows.append(w)
     return windows
+
+
+def _logon_edge(body: dict) -> tuple[str | None, str | None]:
+    if body.get("action") == "logon_success" and body.get("user") and body.get("host_id"):
+        return body["user"], body["host_id"]
+    return None, None
 
 
 def vectorize(bodies: list[dict]) -> np.ndarray:
@@ -146,15 +163,14 @@ def vectorize(bodies: list[dict]) -> np.ndarray:
             f["priv_esc_events"] += 1
         if b.get("category") == "persistence":
             f["persistence_events"] += 1
-        if action == "outbound_connect" and (b.get("dst_port") or 0) not in _COMMON_PORTS:
-            f["unusual_port_conns"] += 1
-        elif (b.get("source_type") == "fortigate" and b.get("category") == "network"
+        if action == "outbound_connect" and (b.get("dst_port") or 0) not in _COMMON_PORTS or (b.get("source_type") == "fortigate" and b.get("category") == "network"
               and b.get("outcome") == "success" and (b.get("dst_port") or 0) not in _COMMON_PORTS):
             f["unusual_port_conns"] += 1
         if b.get("category") == "ids":
             f["ids_alerts"] += 1
         if action == "arp_change" and b.get("event_code") != "arpwatch_new_station":
             f["arp_changes"] += 1
+    f["lateral_host_fanout"] = float(len({h for u, h in map(_logon_edge, bodies) if u}))
     f["auth_distinct_users"] = float(len(fail_users))
     f["kerb_distinct_spns"] = float(len(spns))
     f["dns_mean_entropy"] = float(np.mean(ent)) if ent else 0.0

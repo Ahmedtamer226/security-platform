@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from blue_team.detection.dataset import scenario_events
+from blue_team.detection.dataset import ALL_ATTACKS, scenario_events
 from blue_team.detection.features import build_windows, label_windows
 from blue_team.detection.ml import DetectorModel
 from blue_team.detection.rules import run_rules
@@ -88,7 +88,7 @@ class EvalData:
 
 def build_eval_data(model: DetectorModel, n_scenarios: int = 10, rule_config: dict | None = None) -> EvalData:
     ys, ps, rs, att, var, oss = [], [], [], [], [], []
-    specs = [(1000 + s, s % 2, None) for s in range(n_scenarios)] + [(1500 + s, 0, ()) for s in range(2)]
+    specs = [(1000 + s, s % 2, ALL_ATTACKS) for s in range(n_scenarios)] + [(1500 + s, 0, ("B1",)) for s in range(2)]
     for seed, variant, attacks in specs:
         sc = generate_scenario(seed, variant=variant, **({"attacks": attacks} if attacks is not None else {}))
         events = scenario_events(sc)

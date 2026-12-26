@@ -4,7 +4,7 @@
 version: 1
 
 detection:
-  ml_threshold: 0.5            # P(malicious) >= threshold -> ML alert (M06-05 discusses the choice)
+  ml_threshold: 0.45           # P(malicious) >= threshold -> ML alert; chosen on validation data (M06-05)
   uncertain_band: [0.35, 0.65] # E02: inside this band the alert is low-confidence -> human review
   shap_permutations: 64        # only used when the `shap` package is not installed
   rules:
@@ -23,19 +23,21 @@ soar:
   auto_execute_tiers: [3, 4]        # low-impact targets: act automatically...
   auto_execute_min_confidence: 0.8  # ...only when confidence is at least this
   approval_required_tiers: [1, 2]   # critical targets: pause + show XAI + wait for a human
-  unknown_target_tier: 4            # an address that is not a registered asset
+  # Not a registered asset: treated as critical, and the gate never acts on it by itself.
+  unknown_target_tier: 1
+  approver_roles: [soc_analyst, ciso]   # GRC roles that may approve containment
   # M07-03 self-DoS guard: these are never blocked, isolated or disabled.
   protected:
-    ips: ["172.22.0.1", "172.22.0.40", "172.20.0.20", "172.21.0.0/24"]
-    hostnames: ["dc01", "fw-edge", "siem01", "grc", "ollama", "lab-proxy"]
+    ips: ["172.22.0.1", "172.22.0.40", "172.20.0.20", "172.21.0.0/24", "10.10.0.1"]
+    hostnames: ["dc01", "fw-edge", "fw01", "siem01", "grc", "ollama", "lab-proxy"]
     users: ["administrator", "krbtgt", "svc_backup", "soc_analyst"]
   # M07-01: which driver executes which intent (OQ-03). First driver wins.
   drivers:
-    block_ip: [lab_proxy, fortigate, iptables]
-    isolate_host: [lab_proxy, iptables]
+    block_ip: [lab_proxy, fortigate, cisco_asa, iptables, windows_firewall]
+    isolate_host: [lab_proxy, iptables, windows_firewall]
     virtual_patch: [lab_proxy]
     disable_user: [active_directory]
-  dry_run_drivers: [fortigate, iptables, active_directory]  # build the exact command/API call, do not send
+  dry_run_drivers: [fortigate, cisco_asa, iptables, windows_firewall, active_directory]  # build the exact command/API call, do not send
   # Rule -> playbook (what to contain, and which entity is the target)
   playbooks:
     R-AUTH-001: {action: isolate_host, target: src_ip}

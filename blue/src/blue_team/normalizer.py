@@ -58,6 +58,8 @@ def normalize_lines(
     parse = parser_for(source, year=year, host=host)
     out: list[NormalizedEvent] = []
     key = source.value
+    if source is SourceType.LINUX_AUDITD:
+        lines = linux.merge_audit_records(lines)
     for line in lines:
         if not line.strip():
             continue
@@ -88,13 +90,15 @@ DEFAULT_LAYOUT: dict[str, SourceType] = {
 
 
 def normalize_directory(
-    directory: Path, *, year: int | None = None, layout: dict[str, SourceType] | None = None
+    directory: Path, *, year: int | None = None, layout: dict[str, SourceType] | None = None,
+    also: Iterable[Path] = (),
 ) -> tuple[list[NormalizedEvent], IngestReport]:
     report = IngestReport()
     seen: set[str] = set()
     events: list[NormalizedEvent] = []
-    for name, source in (layout or DEFAULT_LAYOUT).items():
-        path = directory / name
+    files = [(d / name, source) for d in (directory, *also)
+             for name, source in (layout or DEFAULT_LAYOUT).items()]
+    for path, source in files:
         if not path.is_file():
             continue
         with path.open(encoding="utf-8", errors="replace") as fh:

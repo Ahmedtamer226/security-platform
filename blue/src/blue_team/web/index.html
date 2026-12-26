@@ -93,7 +93,7 @@
   .title { font-weight: 650; font-size: 15px; flex: 1; letter-spacing: .1px; }
   .badge { font-size: 11px; font-weight: 650; letter-spacing: .3px; text-transform: uppercase;
     padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; }
-  .s-pending_approval { color: var(--warn); } .s-executed { color: var(--ok); }
+  .s-pending_approval { color: var(--warn); } .s-executed { color: var(--ok); } .s-simulated { color: var(--warn); }
   .s-failed, .s-rolled_back { color: var(--bad); } .s-not_required { color: var(--slate); }
   .muted { color: var(--ink-dim); font-size: 12.5px; margin-top: 7px; }
   .plan-line { margin-top: 7px; font-size: 13px; }
@@ -138,6 +138,7 @@
   </div>
   <div class="spacer"></div>
   <div class="field"><span>Analyst ID</span><input id="analyst" value="soc-analyst-01"></div>
+  <div class="field"><span>Analyst token (standalone)</span><input id="analyst-token" type="password" autocomplete="off"></div>
   <button id="ingest" class="primary">Ingest lab logs</button>
   <button id="refresh">Refresh</button>
 </header>
@@ -164,7 +165,10 @@ function showToast(message, kind = "info") {
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const analyst = () => document.getElementById('analyst').value.trim();
 async function call(method, path, body) {
-  const r = await fetch(path, { method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined });
+  const headers = {'Content-Type': 'application/json'};
+  const tok = document.getElementById('analyst-token').value;
+  if (tok) headers['X-Analyst-Token'] = tok;
+  const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) showToast((data.detail && data.detail.error && data.detail.error.message) || ('HTTP ' + r.status), 'error');
   return data;
@@ -239,7 +243,7 @@ function card(inc) {
     add('Approve containment', 'primary', () => call('POST', base + '/approve', { analyst_id: analyst() }), 'Containment approved');
     add('Reject (false positive)', 'danger', () => call('POST', base + '/reject', { analyst_id: analyst(), reason: prompt('Reason?') || 'false positive' }), 'Incident rejected');
   }
-  if (inc.related_finding_ids.length) add('Retest Red PoCs', '', () => call('POST', base + '/retest'), 'Retest triggered');
+  if (inc.related_finding_ids.length) add('Retest Red PoCs', '', () => call('POST', base + '/retest'), 'Retest requested: see the history for what was actually tested');
   if (inc.status === 'executed') {
     add('Roll back', 'danger', () => call('POST', base + '/rollback', { analyst_id: analyst() }), 'Rolled back');
     add('Mark resolved', '', () => call('POST', base + '/resolve', { analyst_id: analyst(), note: 'verified clean' }), 'Marked resolved');
@@ -248,11 +252,17 @@ function card(inc) {
   return c;
 }
 async function load() {
-  const data = await fetch('/api/v1/blue/incidents').then(r => r.json());
-  renderKpis(data);
+  const tok = document.getElementById('analyst-token').value;
+  const r = await fetch('/api/v1/blue/incidents', { headers: tok ? { 'X-Analyst-Token': tok } : {} });
   const list = document.getElementById('list'); list.replaceChildren();
+  if (!r.ok) {
+    list.append($('p', 'muted', 'Sign in to see incidents: enter the analyst token (standalone). In integrated mode use the SOC workspace of the main UI.'));
+    return;
+  }
+  const data = await r.json();
+  renderKpis(data);
   if (!data.length) { list.append($('p', 'muted', 'No incidents yet. Click "Ingest lab logs".')); return; }
-  const order = { pending_approval: 0, failed: 1, executed: 2, rolled_back: 3, not_required: 4 };
+  const order = { pending_approval: 0, failed: 1, simulated: 2, executed: 3, rolled_back: 4, not_required: 5 };
   data.sort((a, b) => (order[a.status] - order[b.status]) || (b.alerts[0].priority - a.alerts[0].priority));
   data.forEach(i => list.append(card(i)));
 }

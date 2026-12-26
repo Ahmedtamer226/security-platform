@@ -28,7 +28,7 @@ from blue_team.timeutil import fmt_utc
 UUID = Field(pattern=UUID4_RE.pattern)
 MITRE = r"^T[0-9]{4}(\.[0-9]{3})?$"
 ContainmentAction = Literal["block_ip", "isolate_host", "disable_user", "virtual_patch", "none"]
-ContainmentStatus = Literal["not_required", "pending_approval", "executed", "failed", "rolled_back"]
+ContainmentStatus = Literal["not_required", "pending_approval", "executed", "simulated", "failed", "rolled_back"]
 
 
 class TopFeature(BaseModel):
@@ -44,6 +44,25 @@ class XaiExplanation(BaseModel):
     score: float = Field(ge=0, le=1)
     top_features: list[TopFeature] = Field(min_length=1, max_length=10)
     summary: str = Field(min_length=1, max_length=1000)
+
+
+class EvidenceLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=64)
+    source: str = Field(min_length=1, max_length=32)
+    timestamp_utc: str
+    raw_log: str = Field(max_length=400)
+
+
+class AlertExplanation(BaseModel):
+    """M06-03: why this alert fired, with the log lines that show it."""
+
+    model_config = ConfigDict(extra="forbid")
+    alert_id: str = Field(pattern=UUID4_RE.pattern)
+    rule_id: str | None
+    summary: str = Field(min_length=1, max_length=1000)
+    evidence: list[EvidenceLine] = Field(max_length=8)
+    evidence_count: int = Field(ge=0)
 
 
 class PocRetest(BaseModel):
@@ -94,6 +113,8 @@ class Incident(BaseModel):
     mttr_sec: int | None = Field(ge=0)
     related_finding_ids: list[str]
     poc_retests: list[PocRetest]
+    alert_explanations: list[AlertExplanation] | None = Field(default=None, max_length=20)
+    recommendation_reason: str | None = Field(default=None, min_length=1, max_length=500)
 
     @field_serializer("attack_started_at", "detected_at", "contained_at", "resolved_at")
     def _ser_ts(self, v: datetime | None) -> str | None:
@@ -124,7 +145,11 @@ class Incident(BaseModel):
             raise ValueError("executed containment on a tier 1-2 asset needs approved_by (M07-02)")
 
     def payload(self) -> dict:
-        return self.model_dump(mode="json")
+        data = self.model_dump(mode="json")
+        for optional in ("alert_explanations", "recommendation_reason"):
+            if data[optional] is None:  # optional in the shared contract
+                del data[optional]
+        return data
 
 
 def kpis(attack_started_at: datetime | None, detected_at: datetime, contained_at: datetime | None,

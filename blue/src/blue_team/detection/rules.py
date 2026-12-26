@@ -89,8 +89,13 @@ def _nth_distinct(events: list[NormalizedEvent], key, n: int) -> datetime:
     return events[-1].timestamp_utc
 
 
-def _windows(events: list[NormalizedEvent], window: timedelta):
-    """Yield the largest burst per key: (start index, end index) of a sliding window."""
+def _bursts(events: list[NormalizedEvent], window: timedelta) -> list[list[NormalizedEvent]]:
+    """Every non-overlapping burst, so a second attack from the same key is evaluated too.
+
+    Repeatedly takes the densest window, then looks again in what is left before and after.
+    """
+    if not events:
+        return []
     best = (0, 0)
     j = 0
     for i in range(len(events)):
@@ -98,7 +103,8 @@ def _windows(events: list[NormalizedEvent], window: timedelta):
             j += 1
         if i - j > best[1] - best[0]:
             best = (j, i)
-    return events[best[0]: best[1] + 1]
+    lo, hi = best
+    return [*_bursts(events[:lo], window), events[lo: hi + 1], *_bursts(events[hi + 1:], window)]
 
 
 def password_spraying(events: list[NormalizedEvent], cfg: dict) -> list[RuleHit]:
@@ -114,30 +120,30 @@ def password_spraying(events: list[NormalizedEvent], cfg: dict) -> list[RuleHit]
             successes[e.src_ip].append(e)
     hits = []
     for src, evs in fails.items():
-        burst = _windows(evs, window)
-        per_user: dict[str, int] = defaultdict(int)
-        for e in burst:
-            per_user[e.user or "?"] += 1
-        # Spraying = many accounts with only a few tries each. Accounts with many tries are
-        # ignored here (that is brute force, or a user who forgot a password), so one noisy
-        # user in the same window cannot hide the spray.
-        sprayed = {u for u, n in per_user.items() if n <= cfg["max_tries_per_user"]}
-        users = len(sprayed)
-        if users < cfg["min_distinct_users"]:
-            continue
-        burst = [e for e in burst if (e.user or "?") in sprayed]
-        end = burst[-1].timestamp_utc
-        follow = [s for s in successes.get(src, []) if timedelta(0) <= s.timestamp_utc - end <= window]
-        reasons = [f"{users} distinct accounts failed from {src} within {cfg['window_sec']}s",
-                   f"each of them at most {cfg['max_tries_per_user']} time(s) (spraying, not brute force)"]
-        sev = "high"
-        if follow:
-            reasons.append(f"stage 2: successful logon as '{follow[0].user}' from the same source after the spray")
-            sev = "critical"
-        hits.append(RuleHit("R-AUTH-001", "Password spraying", "T1110.003", src,
-                            burst[0].host_id, burst[0].timestamp_utc, (follow[0] if follow else burst[-1]).timestamp_utc,
-                            sev, burst + follow[:1], reasons,
-                            trigger_at=_nth_distinct(burst, lambda e: e.user, cfg["min_distinct_users"])))
+        for burst in _bursts(evs, window):
+            per_user: dict[str, int] = defaultdict(int)
+            for e in burst:
+                per_user[e.user or "?"] += 1
+            # Spraying = many accounts with only a few tries each. Accounts with many tries are
+            # ignored here (that is brute force, or a user who forgot a password), so one noisy
+            # user in the same window cannot hide the spray.
+            sprayed = {u for u, n in per_user.items() if n <= cfg["max_tries_per_user"]}
+            users = len(sprayed)
+            if users < cfg["min_distinct_users"]:
+                continue
+            burst = [e for e in burst if (e.user or "?") in sprayed]
+            end = burst[-1].timestamp_utc
+            follow = [s for s in successes.get(src, []) if timedelta(0) <= s.timestamp_utc - end <= window]
+            reasons = [f"{users} distinct accounts failed from {src} within {cfg['window_sec']}s",
+                       f"each of them at most {cfg['max_tries_per_user']} time(s) (spraying, not brute force)"]
+            sev = "high"
+            if follow:
+                reasons.append(f"stage 2: successful logon as '{follow[0].user}' from the same source after the spray")
+                sev = "critical"
+            hits.append(RuleHit("R-AUTH-001", "Password spraying", "T1110.003", src,
+                                burst[0].host_id, burst[0].timestamp_utc, (follow[0] if follow else burst[-1]).timestamp_utc,
+                                sev, burst + follow[:1], reasons,
+                                trigger_at=_nth_distinct(burst, lambda e: e.user, cfg["min_distinct_users"])))
     return hits
 
 
@@ -150,17 +156,17 @@ def kerberoasting(events: list[NormalizedEvent], cfg: dict) -> list[RuleHit]:
             by_user[(e.user or "?").split("@")[0]].append(e)
     hits = []
     for user, evs in by_user.items():
-        burst = _windows(evs, window)
-        spns = {e.service_name for e in burst}
-        if len(spns) < cfg["min_distinct_spns"]:
-            continue
-        src = burst[0].src_ip or user
-        hits.append(RuleHit("R-AD-002", "Kerberoasting", "T1558.003", src, burst[0].host_id,
-                            burst[0].timestamp_utc, burst[-1].timestamp_utc, "high", burst,
-                            [f"account '{user}' requested {len(spns)} service tickets with weak "
-                             f"encryption ({', '.join(sorted({e.ticket_encryption for e in burst}))})",
-                             "RC4 service tickets can be cracked offline (T1558.003)"],
-                            trigger_at=_nth_distinct(burst, lambda e: e.service_name, cfg["min_distinct_spns"])))
+        for burst in _bursts(evs, window):
+            spns = {e.service_name for e in burst}
+            if len(spns) < cfg["min_distinct_spns"]:
+                continue
+            src = burst[0].src_ip or user
+            hits.append(RuleHit("R-AD-002", "Kerberoasting", "T1558.003", src, burst[0].host_id,
+                                burst[0].timestamp_utc, burst[-1].timestamp_utc, "high", burst,
+                                [f"account '{user}' requested {len(spns)} service tickets with weak "
+                                 f"encryption ({', '.join(sorted({e.ticket_encryption for e in burst}))})",
+                                 "RC4 service tickets can be cracked offline (T1558.003)"],
+                                trigger_at=_nth_distinct(burst, lambda e: e.service_name, cfg["min_distinct_spns"])))
     return hits
 
 
@@ -176,23 +182,23 @@ def arp_spoofing(events: list[NormalizedEvent], cfg: dict) -> list[RuleHit]:
             ids_confirm[e.dst_ip or "?"].append(e)
     hits = []
     for ip, evs in by_ip.items():
-        burst = _windows(evs, window)
-        changed = [e for e in burst if e.event_code == "arpwatch_changed_ethernet_address"]
-        flips = [e for e in burst if e.event_code == "arpwatch_flip_flop"]
-        if not ((changed and ip in watched) or len(flips) >= cfg["min_flip_flops"]):
-            continue
-        macs = sorted({e.src_mac for e in burst if e.src_mac} | {e.process for e in burst if e.process})
-        reasons = [f"MAC address of {ip} changed {len(changed)} time(s) and flip-flopped {len(flips)} time(s)",
-                   f"MACs seen: {', '.join(macs)}"]
-        if ip in watched:
-            reasons.append(f"{ip} is a watched infrastructure address (gateway)")
-        conf = ids_confirm.get(ip, [])
-        if conf:
-            reasons.append("confirmed by IDS: " + (conf[0].service_name or "ARP alert"))
-        hits.append(RuleHit("R-NET-003", "ARP spoofing", "T1557.002", ip, burst[0].host_id,
-                            burst[0].timestamp_utc, burst[-1].timestamp_utc, "high",
-                            burst + conf[:1], reasons,
-                            trigger_at=(changed[0] if (changed and ip in watched) else flips[cfg["min_flip_flops"] - 1]).timestamp_utc))
+        for burst in _bursts(evs, window):
+            changed = [e for e in burst if e.event_code == "arpwatch_changed_ethernet_address"]
+            flips = [e for e in burst if e.event_code == "arpwatch_flip_flop"]
+            if not ((changed and ip in watched) or len(flips) >= cfg["min_flip_flops"]):
+                continue
+            macs = sorted({e.src_mac for e in burst if e.src_mac} | {e.process for e in burst if e.process})
+            reasons = [f"MAC address of {ip} changed {len(changed)} time(s) and flip-flopped {len(flips)} time(s)",
+                       f"MACs seen: {', '.join(macs)}"]
+            if ip in watched:
+                reasons.append(f"{ip} is a watched infrastructure address (gateway)")
+            conf = ids_confirm.get(ip, [])
+            if conf:
+                reasons.append("confirmed by IDS: " + (conf[0].service_name or "ARP alert"))
+            hits.append(RuleHit("R-NET-003", "ARP spoofing", "T1557.002", ip, burst[0].host_id,
+                                burst[0].timestamp_utc, burst[-1].timestamp_utc, "high",
+                                burst + conf[:1], reasons,
+                                trigger_at=(changed[0] if (changed and ip in watched) else flips[cfg["min_flip_flops"] - 1]).timestamp_utc))
     return hits
 
 
@@ -204,16 +210,16 @@ def web_attack_payloads(events: list[NormalizedEvent], cfg: dict) -> list[RuleHi
             by_src[e.src_ip or "?"].append(e)
     hits = []
     for src, evs in by_src.items():
-        burst = _windows(evs, window)
-        if len(burst) < cfg["min_hits"]:
-            continue
-        kinds = sorted({payload_kind(e.url_path) or "" for e in burst})
-        hits.append(RuleHit("R-WEB-004", "Web exploitation payloads", "T1190", src, burst[0].host_id,
-                            burst[0].timestamp_utc, burst[-1].timestamp_utc,
-                            "high" if len(kinds) > 1 else "medium", burst,
-                            [f"{len(burst)} requests carried attack payloads ({', '.join(kinds)}) from {src}",
-                             "payloads are matched after URL-decoding, so encoding does not hide them"],
-                            trigger_at=burst[cfg["min_hits"] - 1].timestamp_utc))
+        for burst in _bursts(evs, window):
+            if len(burst) < cfg["min_hits"]:
+                continue
+            kinds = sorted({payload_kind(e.url_path) or "" for e in burst})
+            hits.append(RuleHit("R-WEB-004", "Web exploitation payloads", "T1190", src, burst[0].host_id,
+                                burst[0].timestamp_utc, burst[-1].timestamp_utc,
+                                "high" if len(kinds) > 1 else "medium", burst,
+                                [f"{len(burst)} requests carried attack payloads ({', '.join(kinds)}) from {src}",
+                                 "payloads are matched after URL-decoding, so encoding does not hide them"],
+                                trigger_at=burst[cfg["min_hits"] - 1].timestamp_utc))
     return hits
 
 
@@ -228,16 +234,16 @@ def idor_enumeration(events: list[NormalizedEvent], cfg: dict) -> list[RuleHit]:
             by_key[(e.src_ip or "?", m["prefix"])].append(e)
     hits = []
     for (src, prefix), evs in by_key.items():
-        burst = _windows(evs, window)
-        ids = {_OBJ_ID.match(e.url_path.split("?")[0])["id"] for e in burst}  # type: ignore[index]
-        if len(ids) < cfg["min_distinct_ids"]:
-            continue
-        hits.append(RuleHit("R-WEB-005", "Object ID enumeration (IDOR/BOLA probing)", "T1190", src,
-                            burst[0].host_id, burst[0].timestamp_utc, burst[-1].timestamp_utc, "medium", burst,
-                            [f"{src} requested {len(ids)} different object IDs under {prefix} in {cfg['window_sec']}s",
-                             "sequential object access is typical of IDOR/BOLA testing"],
-                            trigger_at=_nth_distinct(burst, lambda e: _OBJ_ID.match(e.url_path.split("?")[0])["id"],
-                                                     cfg["min_distinct_ids"])))
+        for burst in _bursts(evs, window):
+            ids = {_OBJ_ID.match(e.url_path.split("?")[0])["id"] for e in burst}  # type: ignore[index]
+            if len(ids) < cfg["min_distinct_ids"]:
+                continue
+            hits.append(RuleHit("R-WEB-005", "Object ID enumeration (IDOR/BOLA probing)", "T1190", src,
+                                burst[0].host_id, burst[0].timestamp_utc, burst[-1].timestamp_utc, "medium", burst,
+                                [f"{src} requested {len(ids)} different object IDs under {prefix} in {cfg['window_sec']}s",
+                                 "sequential object access is typical of IDOR/BOLA testing"],
+                                trigger_at=_nth_distinct(burst, lambda e: _OBJ_ID.match(e.url_path.split("?")[0])["id"],
+                                                         cfg["min_distinct_ids"])))
     return hits
 
 

@@ -4,10 +4,16 @@
   logged.
 * Timeouts: 500 ms for API-01/EX-01 reads, 5 s for API-03R and POSTs (STD s.4).
 * On a network failure or 5xx: retry after 1 s, then 3 s; then the incident is
-  **queued** in ``outbox.jsonl`` and resent on the next start (STD s.1 resilience).
-* Status handling for API-04: 201 (new), 200 (higher revision applied), 409 (same or
-  lower revision: GRC keeps the stored record, nothing to resend), 422 (our payload is
-  wrong: logged, not retried), 401/403 (configuration problem: logged, not retried).
+  **queued** in ``outbox.jsonl`` and resent by later syncs (STD s.1 resilience).
+* API-04 delivery outcomes:
+
+  - 200/201 delivered; 409 (same or lower revision) GRC keeps its record, nothing to resend.
+  - network error, timeout, 5xx, 408, 425: queued; the first resend is on the next sync,
+    then the wait doubles from 5 s up to 60 s. The message is never dropped.
+  - 429: queued; waits for ``Retry-After`` (at most 1 h), else the same backoff.
+  - any other answer (422, 401, 403, 404 ...): **dead-lettered** to ``outbox.dead.jsonl``
+    with status, reason and time, and not retried. After fixing the cause,
+    ``python -m blue_team requeue`` sends them again.
 
 Standalone mode uses :class:`FixtureGrc` instead: same methods, reading fixtures and
 writing what would have been sent to ``state/sent_incidents.jsonl``.
@@ -16,14 +22,23 @@ writing what would have been sent to ``state/sent_incidents.jsonl``.
 from __future__ import annotations
 
 import json
+import logging
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from blue_team.events import UUID4_RE
+
+log = logging.getLogger(__name__)
+
+DELIVERED = (200, 201, 409)
+TRANSIENT = (408, 425, 429)  # besides 5xx and network failures
+BACKOFF_BASE_SEC, BACKOFF_MAX_SEC, RETRY_AFTER_MAX_SEC = 5.0, 60.0, 3600.0
 
 
 @dataclass
@@ -32,6 +47,7 @@ class PostResult:
     body: dict | None
     queued: bool = False
     error: str | None = None
+    dead_lettered: bool = False
 
 
 class GrcError(RuntimeError):
@@ -41,7 +57,7 @@ class GrcError(RuntimeError):
 class HttpGrc:
     def __init__(self, base_url: str, token: str, outbox: Path, *, read_timeout: float = 0.5,
                  post_timeout: float = 5.0, backoff: tuple[float, ...] = (1.0, 3.0), sleep=time.sleep,
-                 opener=urllib.request.urlopen):
+                 opener=urllib.request.urlopen, clock=time.time):
         self.base = base_url.rstrip("/")
         self._token = token
         self.outbox = outbox
@@ -50,6 +66,9 @@ class HttpGrc:
         self.backoff = backoff
         self.sleep = sleep
         self.opener = opener
+        self.clock = clock
+        self.dead_letters = outbox.with_name(outbox.stem + ".dead.jsonl")
+        self._retry_after: float | None = None
 
     def __repr__(self) -> str:  # never print the token
         return f"HttpGrc(base={self.base!r})"
@@ -59,17 +78,32 @@ class HttpGrc:
         req = urllib.request.Request(self.base + path, data=data, method=method,
                                      headers={"X-Service-Token": self._token, "Content-Type": "application/json",
                                               "Accept": "application/json"})
+        self._retry_after = None
         try:
             with self.opener(req, timeout=timeout) as resp:
                 raw = resp.read()
                 return resp.status, (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as e:
+            self._retry_after = self._seconds((e.headers or {}).get("Retry-After"))
             raw = e.read()
             try:
                 parsed = json.loads(raw) if raw else None
             except ValueError:
                 parsed = None
             return e.code, parsed
+
+    def _seconds(self, value: str | None) -> float | None:
+        """Retry-After is either seconds or an HTTP date."""
+        if not value:
+            return None
+        try:
+            wait = float(value)
+        except ValueError:
+            try:
+                wait = parsedate_to_datetime(value).timestamp() - self.clock()
+            except (TypeError, ValueError):
+                return None
+        return min(max(wait, 0.0), RETRY_AFTER_MAX_SEC)
 
     def _with_retry(self, method: str, path: str, body: dict | None, timeout: float):
         last: Exception | None = None
@@ -111,35 +145,99 @@ class HttpGrc:
         return list(data.get("items", []))
 
     # -- writes
-    def post_incident(self, payload: dict) -> PostResult:
+    def post_incident(self, payload: dict, attempts: int = 0) -> PostResult:
+        """``attempts``: how many times this queued message has already failed."""
+        self._retry_after = None
         try:
             status, data = self._with_retry("POST", "/api/v1/incidents", payload, self.post_timeout)
         except GrcError as e:
-            self.queue(payload)
+            self.queue(payload, attempts + 1)
             return PostResult(None, None, queued=True, error=str(e))
-        if status in (200, 201, 409):
-            return PostResult(status, data if isinstance(data, dict) else None)
-        return PostResult(status, data if isinstance(data, dict) else None, error=f"rejected with HTTP {status}")
+        body = data if isinstance(data, dict) else None
+        if status in DELIVERED:
+            return PostResult(status, body)
+        error = f"rejected with HTTP {status}"
+        if status in TRANSIENT:
+            wait = self._retry_after
+            if status == 429 and wait is None:  # rate limited: never straight away
+                wait = min(BACKOFF_BASE_SEC * 2 ** min(attempts, 10), BACKOFF_MAX_SEC)
+            self.queue(payload, attempts + 1, wait)
+            return PostResult(status, body, queued=True, error=error)
+        self.dead_letter(payload, status, (body or {}).get("error") or data or error, attempts + 1)
+        return PostResult(status, body, error=error, dead_lettered=True)
 
-    def queue(self, payload: dict) -> None:
-        self.outbox.parent.mkdir(parents=True, exist_ok=True)
-        with self.outbox.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload) + "\n")
+    @staticmethod
+    def _append(path: Path, entry: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+
+    def queue(self, payload: dict, attempts: int = 1, retry_after: float | None = None) -> None:
+        if retry_after is None:  # first resend at the next sync, then 5, 10, 20, 40, 60 s
+            retry_after = 0.0 if attempts < 2 else min(BACKOFF_BASE_SEC * 2 ** min(attempts - 2, 10), BACKOFF_MAX_SEC)
+        self._append(self.outbox, {"payload": payload, "attempts": attempts, "not_before": self.clock() + retry_after})
+
+    def dead_letter(self, payload, status: int | None, reason, attempts: int) -> None:
+        log.warning("GRC delivery dead-lettered: status=%s file=%s", status, self.dead_letters)
+        self._append(self.dead_letters, {
+            "dead_lettered_at": datetime.fromtimestamp(self.clock(), UTC).isoformat(),
+            "status": status, "reason": reason, "attempts": attempts, "payload": payload})
+
+    def requeue_dead_letters(self) -> int:
+        """Send dead-lettered messages again, after the cause was fixed. The file is kept, renamed."""
+        if not self.dead_letters.is_file():
+            return 0
+        done = self.dead_letters.with_name(f"{self.dead_letters.stem}.requeued-{int(self.clock() * 1000)}.jsonl")
+        self.dead_letters.replace(done)
+        count = 0
+        for line in done.read_text(encoding="utf-8").splitlines():
+            try:
+                payload = json.loads(line)["payload"]
+                payload["incident_id"], payload["revision"]
+            except (ValueError, KeyError, TypeError):
+                continue  # an unreadable line stays in the renamed file
+            self.queue(payload)
+            count += 1
+        return count
+
+    def _entry(self, line: str) -> dict | None:
+        """One queued message. A bare payload is the format written by earlier versions."""
+        try:
+            doc = json.loads(line)
+            entry = doc if "payload" in doc else {"payload": doc, "attempts": 0, "not_before": 0}
+            entry["payload"]["incident_id"], entry["payload"]["revision"] + 0
+            return entry
+        except (ValueError, KeyError, TypeError):
+            self.dead_letter(line, None, "unreadable outbox line", 0)
+            return None
 
     def flush_outbox(self) -> int:
-        if not self.outbox.is_file():
+        """Resend the messages that are due; returns how many GRC accepted."""
+        # Move the queue aside first: it survives a crash, and failed posts re-queue cleanly.
+        sending = self.outbox.with_name(self.outbox.name + ".sending")
+        if self.outbox.is_file():
+            with sending.open("a", encoding="utf-8") as fh:
+                fh.write(self.outbox.read_text(encoding="utf-8"))
+            self.outbox.unlink()
+        if not sending.is_file():
             return 0
-        pending = [json.loads(x) for x in self.outbox.read_text(encoding="utf-8").splitlines() if x.strip()]
-        self.outbox.unlink()
         # Keep only the highest revision per incident: GRC keeps the highest anyway.
         latest: dict[str, dict] = {}
-        for p in pending:
-            if p["incident_id"] not in latest or p["revision"] > latest[p["incident_id"]]["revision"]:
-                latest[p["incident_id"]] = p
+        for line in sending.read_text(encoding="utf-8").splitlines():
+            entry = self._entry(line) if line.strip() else None
+            if entry is None:
+                continue
+            key = entry["payload"]["incident_id"]
+            if key not in latest or entry["payload"]["revision"] >= latest[key]["payload"]["revision"]:
+                latest[key] = entry
         sent = 0
-        for p in latest.values():
-            if not self.post_incident(p).queued:
-                sent += 1
+        for entry in latest.values():
+            if entry.get("not_before", 0) > self.clock():
+                self._append(self.outbox, entry)
+                continue
+            result = self.post_incident(entry["payload"], entry.get("attempts", 0))
+            sent += not (result.queued or result.dead_lettered)
+        sending.unlink()
         return sent
 
 

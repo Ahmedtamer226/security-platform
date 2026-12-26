@@ -21,7 +21,9 @@ def test_schema_is_valid_draft_2020_12(schemas):
 
 
 def test_schema_and_model_have_the_same_fields(schemas):
-    assert set(schemas["incident"]["required"]) == set(Incident.model_fields)
+    schema = schemas["incident"]
+    assert set(schema["properties"]) == set(Incident.model_fields)
+    assert set(schema["properties"]) - set(schema["required"]) == {"alert_explanations", "recommendation_reason"}
 
 
 def test_fixtures_validate_against_schema_and_model(schemas):

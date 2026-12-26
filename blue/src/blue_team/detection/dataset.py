@@ -21,6 +21,8 @@ from blue_team.detection.features import Window, build_windows, label_windows
 from blue_team.normalizer import DEFAULT_LAYOUT, IngestReport, normalize_lines
 from blue_team.samples import Scenario, generate_scenario
 
+ALL_ATTACKS = ("A1", "A2", "A3", "A4", "A5", "A6", "A7", "B1")  # B1 is benign maintenance
+
 
 @dataclass
 class Dataset:
@@ -59,8 +61,8 @@ def _collect(specs: list[tuple[int, int, tuple[str, ...] | None]]) -> Dataset:
 
 
 def training_set(n_scenarios: int = 24, seed: int = 42) -> Dataset:
-    specs = [(s, 0, None) for s in range(1, n_scenarios + 1)]
-    specs += [(500 + s, 0, ()) for s in range(4)]  # benign-only days
+    specs = [(s, 0, ALL_ATTACKS) for s in range(1, n_scenarios + 1)]
+    specs += [(500 + s, 0, ("B1",)) for s in range(4)]  # benign-only days
     full = _collect(specs)
     rng = np.random.default_rng(seed)
     pos = np.flatnonzero(full.y == 1)
@@ -70,7 +72,14 @@ def training_set(n_scenarios: int = 24, seed: int = 42) -> Dataset:
     return Dataset(full.X[idx], full.y[idx], [full.windows[i] for i in idx], [full.scenario_of[i] for i in idx])
 
 
+def validation_set(n_scenarios: int = 10) -> Dataset:
+    """For choosing model settings and thresholds: built like the test set, other seeds."""
+    specs = [(2000 + s, s % 2, ALL_ATTACKS) for s in range(n_scenarios)]
+    specs += [(2500 + s, 0, ("B1",)) for s in range(2)]
+    return _collect(specs)
+
+
 def test_set(n_scenarios: int = 10) -> Dataset:
-    specs = [(1000 + s, s % 2, None) for s in range(n_scenarios)]
-    specs += [(1500 + s, 0, ()) for s in range(2)]
+    specs = [(1000 + s, s % 2, ALL_ATTACKS) for s in range(n_scenarios)]
+    specs += [(1500 + s, 0, ("B1",)) for s in range(2)]
     return _collect(specs)

@@ -48,6 +48,7 @@ class ContainmentIntent:
     alert_id: str
     reason: str
     tags: tuple[str, ...] = field(default=())
+    registered: bool = True    # False: unknown asset, so a human must approve (M07-02)
 
     def __post_init__(self) -> None:
         # Strict validation: values end up inside firewall rules, shell commands and nginx

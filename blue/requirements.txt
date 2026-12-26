@@ -1,7 +1,7 @@
 # Runtime dependencies of the Blue service (team ranges from STD s.10).
 # Generate the exact lock with pip-tools before Gate 2:
 #   pip-compile --extra service --extra xai -o requirements.lock pyproject.toml
-pydantic>=2.7,<3
+pydantic>=2.11,<3
 pyyaml>=6.0
 numpy>=1.26,<3
 scikit-learn>=1.4,<2
@@ -10,3 +10,6 @@ fastapi>=0.115,<1
 uvicorn>=0.30,<1
 shap>=0.45,<1
 matplotlib>=3.8,<4
+# M07-04 live replay (BLUE_LIVE_REPLAY, separately approved): the red_team package's
+# own runtime floor (red/pyproject.toml), needed whether or not the flag is ever set.
+httpx>=0.27,<1

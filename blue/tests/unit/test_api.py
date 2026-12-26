@@ -7,19 +7,22 @@ import pytest
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from blue_team.api import create_app  # noqa: E402
-from blue_team.config import load_settings  # noqa: E402
-from blue_team.samples import generate_scenario, write_scenario  # noqa: E402
-from blue_team.service import BlueService  # noqa: E402
+from blue_team.api import create_app
+from blue_team.auth import Authenticator
+from blue_team.config import load_settings
+from blue_team.samples import generate_scenario, write_scenario
+from blue_team.service import BlueService
 
 
 def test_health_ingest_approve(tmp_path, model):
     logs = tmp_path / "logs"
     write_scenario(generate_scenario(7), logs)
     settings = load_settings(env={"MODE": "standalone", "BLUE_STATE_DIR": str(tmp_path / "s"), "BLUE_LOG_DIR": str(logs)})
-    client = TestClient(create_app(BlueService(settings, model)))
+    service = BlueService(settings, model)
+    client = TestClient(create_app(service, Authenticator(service.s, analyst_token="t0ken")),
+                        headers={"X-Analyst-Token": "t0ken"})
     assert client.get("/health").json()["status"] == "ok"
     assert "SOC XAI Triage Workbench" in client.get("/").text
     assert client.post("/api/v1/blue/ingest").status_code == 200

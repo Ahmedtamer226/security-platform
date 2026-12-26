@@ -25,7 +25,18 @@ COPY blue/config /app/blue/config
 COPY blue/fixtures /app/blue/fixtures
 COPY blue/contracts /app/blue/contracts
 COPY shared /app/shared
-RUN pip install --no-cache-dir --no-deps -e /app/blue \
+
+# M07-04 live replay (off by default; BLUE_LIVE_REPLAY opts in): the core red_team
+# package, no Playwright/Chromium (that is M04-02's browser verifier, unused here),
+# plus the scope allowlist it loads from. Same two local packages Red's own image
+# installs, minus red/lab and the browser extra.
+COPY shared/contracts/models/pyproject.toml /app/shared/contracts/models/pyproject.toml
+COPY shared/contracts/models/platform_contracts /app/shared/contracts/models/platform_contracts
+COPY red/pyproject.toml red/README.md /app/red/
+COPY red/src /app/red/src
+COPY red/config /app/red/config
+RUN pip install --no-cache-dir --no-deps --no-build-isolation \
+        -e /app/shared/contracts/models -e /app/red -e /app/blue \
  && mkdir -p /app/blue/state /app/blue/models /app/blue/reports \
  && python -m blue_team generate-samples \
  && python -m blue_team train \

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
+from blue_team.collectors import lab_proxy
 from blue_team.detection.dataset import scenario_events
 from blue_team.detection.engine import DetectionEngine
 from blue_team.detection.features import FEATURES, FORBIDDEN_FEATURE_KEYS, assert_no_correlation_fields, build_windows
@@ -136,4 +139,25 @@ def test_every_alert_is_explained_and_attack_alerts_found(model, assets, scenari
     covered = {sc for a in alerts for sc in {scenario.truth.get(e.event_id) for e in a.evidence} if sc}
     assert {"A1", "A2", "A3", "A4", "A5", "A6"} <= covered
     spray = next(a for a in alerts if a.source == "R-AUTH-001")
-    assert spray.asset_hostname == "dc01" and spray.asset_tier == 1 and spray.trigger_at <= spray.detected_at
+    assert spray.asset_hostname == "dc01.corp.lab" and spray.asset_tier == 1 and spray.trigger_at <= spray.detected_at
+
+
+def test_every_burst_is_evaluated_not_only_the_largest():
+    """M06-01: a second attack from the same source an hour later is its own hit."""
+    def request(clock, second):
+        return lab_proxy.parse(json.dumps({"ts": f"2026-12-15T{clock}:{second:02d}Z", "src_ip": "10.10.0.66",
+                                           "host": "juice-shop.lab", "method": "GET", "status": 200,
+                                           "path": "/rest/products/search?q=' OR 1=1--"}))
+
+    events = [request("10:00", s) for s in range(5)] + [request("11:00", s) for s in range(3)]
+    hits = [h for h in run_rules(events) if h.rule_id == "R-WEB-004"]
+    assert [len(h.evidence) for h in hits] == [5, 3]
+
+
+def test_lateral_movement_is_detected_through_the_graph(model, assets):
+    """M06-02: fan-out over account->host edges, on a seed never used in training."""
+    sc = generate_scenario(4242, attacks=("A7",))
+    alerts = DetectionEngine(model, assets).detect(
+        scenario_events(sc))
+    lateral = [a for a in alerts if a.mitre_ids == ["T1021"]]
+    assert lateral and any(t["feature"].startswith("lateral_") for t in lateral[0].xai["top_features"])

@@ -44,6 +44,10 @@ class Settings:
     state_dir: Path = BLUE_ROOT / "state"
     #: FinOps usage log on the shared ``llm-usage`` volume (STD s.8-9); GRC reads all files.
     llm_usage_file: Path | None = None
+    #: M07-04, separately approved: replay Red's PoC library through the pinned lab
+    #: transport instead of the lab-twin prediction. Off unless BLUE_LIVE_REPLAY=true.
+    live_replay: bool = False
+    scope_config_path: Path | None = None
 
     @property
     def detection(self) -> dict:
@@ -82,9 +86,18 @@ def load_settings(config_path: Path | None = None, env: dict[str, str] | None = 
         s.fixtures_dir = Path(env["FIXTURES_DIR"])
     if env.get("BLUE_LOG_DIR"):
         s.log_dir = Path(env["BLUE_LOG_DIR"])
+    elif mode == "integrated":
+        s.log_dir = Path("/var/log/lab")  # the live lab volume, never the bundled samples
     if env.get("BLUE_STATE_DIR"):
         s.state_dir = Path(env["BLUE_STATE_DIR"])
     s.containment_file = Path(env.get("BLUE_CONTAINMENT_FILE", s.state_dir / "containment.json"))
     if env.get("BLUE_LLM_USAGE_FILE"):
         s.llm_usage_file = Path(env["BLUE_LLM_USAGE_FILE"])
+    s.live_replay = env.get("BLUE_LIVE_REPLAY", "").strip().lower() in ("1", "true", "yes")
+    if s.live_replay and mode != "integrated":
+        raise ConfigError("BLUE_LIVE_REPLAY needs integrated mode (it posts retest evidence to GRC)")
+    if env.get("BLUE_SCOPE_CONFIG"):
+        s.scope_config_path = Path(env["BLUE_SCOPE_CONFIG"])
+    elif s.live_replay:
+        raise ConfigError("BLUE_LIVE_REPLAY needs BLUE_SCOPE_CONFIG (the approved lab allowlist)")
     return s

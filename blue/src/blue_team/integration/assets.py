@@ -60,9 +60,15 @@ class AssetRegistry:
 
     def __post_init__(self) -> None:
         self._by_key: dict[str, AssetProfile] = {}
+        # An asset's own name wins over another asset that merely shares its URL host
+        # (the chatbot lives under the Flask lab's host). Short names resolve too.
         for a in self.assets:
-            for key in {a.hostname.lower(), a.host_key, a.ip or ""} - {""}:
-                self._by_key[key] = a
+            for key in {a.host_key, a.ip or ""} - {""}:
+                self._by_key.setdefault(key, a)
+        for a in self.assets:
+            name = a.hostname.lower()
+            self._by_key[name] = a
+            self._by_key[name.removesuffix(".corp.lab")] = a
 
     def find(self, key: str | None) -> AssetProfile | None:
         if not key:
