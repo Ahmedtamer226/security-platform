@@ -1,0 +1,58 @@
+<!--
+  Sysmon configuration for the M05-02 Windows VM test.
+  Purpose: emit exactly the Sysmon event IDs the Blue forwarder consumes
+  (blue/src/blue_team/collectors/windows.py HIGH_SIGNAL):
+      1  ProcessCreate        -> process_created
+      3  NetworkConnect       -> network_connection
+      13 RegistryValueSet     -> registry_value_set
+      19 WmiFilter            -> wmi_filter     (T1546.003)
+      20 WmiConsumer          -> wmi_consumer   (T1546.003)
+      21 WmiBinding           -> wmi_binding    (T1546.003)
+  Install:  sysmon64.exe -accepteula -i sysmon-config.xml
+  Update :  sysmon64.exe -c sysmon-config.xml
+  This config is intentionally permissive (include-all) so the test reliably
+  produces each target ID; tighten excludes for a production deployment.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <EventFiltering>
+
+    <!-- ID 1: process creation -->
+    <RuleGroup name="proc-create" groupRelation="or">
+      <ProcessCreate onmatch="exclude" />
+    </RuleGroup>
+
+    <!-- ID 3: network connection -->
+    <RuleGroup name="net-connect" groupRelation="or">
+      <NetworkConnect onmatch="exclude" />
+    </RuleGroup>
+
+    <!-- ID 13: registry value set (persistence via Run keys etc.) -->
+    <RuleGroup name="reg-set" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <EventType condition="is">SetValue</EventType>
+      </RegistryEvent>
+    </RuleGroup>
+
+    <!-- IDs 19/20/21: WMI event filter / consumer / binding (T1546.003) -->
+    <RuleGroup name="wmi" groupRelation="or">
+      <WmiEvent onmatch="exclude" />
+    </RuleGroup>
+
+    <!-- Quiet the high-volume IDs we do NOT consume, to keep overhead honest -->
+    <RuleGroup name="mute-unused" groupRelation="or">
+      <FileCreateTime onmatch="include" />      <!-- empty include = drop all -->
+      <ProcessTerminate onmatch="include" />
+      <ImageLoad onmatch="include" />
+      <CreateRemoteThread onmatch="include" />
+      <RawAccessRead onmatch="include" />
+      <FileCreate onmatch="include" />
+      <RegistryEvent onmatch="include">
+        <EventType condition="is">CreateKey</EventType>
+      </RegistryEvent>
+      <PipeEvent onmatch="include" />
+      <DnsQuery onmatch="include" />
+    </RuleGroup>
+
+  </EventFiltering>
+</Sysmon>

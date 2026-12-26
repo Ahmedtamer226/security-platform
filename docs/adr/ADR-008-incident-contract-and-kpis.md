@@ -22,4 +22,7 @@
    tier 1-2 assets, as GRC validates.
 6. **Revisions:** every state change resends the whole incident with `revision + 1`.
    Failures to reach GRC are retried (1 s, 3 s) then queued in `outbox.jsonl`; the outbox
-   keeps only the highest revision per incident.
+   keeps only the highest revision per incident. Network errors, 5xx, 408 and 425 are
+   resent on the next sync, then after 5 s doubling to 60 s; 429 waits for `Retry-After`.
+   Any other refusal (422, 401, 403, 404 ...) is kept in `outbox.dead.jsonl` with status,
+   reason and time and is not retried; `python -m blue_team requeue` sends it again.

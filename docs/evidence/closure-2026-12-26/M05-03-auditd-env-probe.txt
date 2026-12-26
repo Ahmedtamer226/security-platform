@@ -1,0 +1,12 @@
+M05-03 environment probe (2026-12-26) — real auditd capture feasibility
+Command: docker run --rm --privileged debian:stable-slim -> apt-get install auditd; auditctl -s
+Result:
+  /proc/sys/kernel/*audit* : absent ("no audit sysctl")
+  auditctl -s              : "Error sending status request (Operation not permitted)"
+  auditctl -w /etc/passwd  : rule added but no events captured
+  ausearch -k pwtest       : "Error opening /var/log/audit/audit.log (No such file or directory)"
+Conclusion: the Docker Desktop/WSL2 kernel exposes no Linux audit subsystem, so real auditd
+events cannot be produced here even in a privileged container. M05-03's auditd capture therefore
+needs a real Linux VM/host with CONFIG_AUDIT (same class of external dependency as M05-02's Windows
+VM). The auth.log/syslog parsers are complete and unit-tested; the auditd parser is complete and
+unit-tested against real auditd record format, but live capture is blocked by the environment.

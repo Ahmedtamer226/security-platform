@@ -1,0 +1,62 @@
+{
+  "create_reviewer": {
+    "http": 409,
+    "user": null
+  },
+  "req_ids": {
+    "ISO-27001 A.5.15": "455a8306-9274-456f-80c6-acd61ca8951b",
+    "NIST-800-53 AC-3": "78528455-97ce-46b7-9373-0bf24ab7c0b7"
+  },
+  "set_implemented": {
+    "http": 200,
+    "status": "implemented"
+  },
+  "create_mapping": {
+    "http": 409,
+    "mapping_id": null,
+    "classification": null
+  },
+  "post_finding": {
+    "http": 201,
+    "cwe": "CWE-639",
+    "asset": "db01.corp.lab",
+    "finding_id": "7c34c8df-0ab7-4e78-9f21-ace7b146de40",
+    "err": null
+  },
+  "M09-03": {
+    "http": 200,
+    "coverage_formula": "(implemented + 0.5 x partially implemented) / applicable",
+    "ISO-27001_drift": [
+      {
+        "requirement_id": "455a8306-9274-456f-80c6-acd61ca8951b",
+        "clause_id": "A.5.15",
+        "recorded_status": "implemented",
+        "finding_id": "fa87af60-4dc0-486c-947c-c3556f60bfcb",
+        "finding": "Basket of another lab account readable after login",
+        "cwe": "CWE-639",
+        "asset_id": "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4"
+      },
+      {
+        "requirement_id": "455a8306-9274-456f-80c6-acd61ca8951b",
+        "clause_id": "A.5.15",
+        "recorded_status": "implemented",
+        "finding_id": "7c34c8df-0ab7-4e78-9f21-ace7b146de40",
+        "finding": "Basket of another lab account readable after login",
+        "cwe": "CWE-639",
+        "asset_id": "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4"
+      }
+    ],
+    "NIST-800-53_nuance_gaps": [
+      {
+        "requirement_id": "78528455-97ce-46b7-9373-0bf24ab7c0b7",
+        "clause_id": "AC-3",
+        "satisfied_elsewhere": "ISO-27001 A.5.15",
+        "classification": "overlapping",
+        "what_differs": "Both govern access control, but NIST AC-3 adds explicit enforcement-mechanism detail ISO A.5.15 leaves to the organisation.",
+        "mapping_id": "45f401b1-7a8c-4d8d-9e0f-685c95cc87e7"
+      }
+    ],
+    "ISO-27001_nuance_gaps": [],
+    "ISO-27001_implemented_count": 1
+  }
+}

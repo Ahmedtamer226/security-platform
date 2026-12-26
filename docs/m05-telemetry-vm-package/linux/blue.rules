@@ -1,0 +1,6 @@
+# auditd rules for M05-03 — keys match blue/src/blue_team/collectors/linux.py (cron_persist,
+# systemd_persist, outbound_conn). Install: cp to /etc/audit/rules.d/blue.rules; augenrules --load
+-w /etc/cron.d/ -p wa -k cron_persist
+-w /var/spool/cron/ -p wa -k cron_persist
+-w /etc/systemd/system/ -p wa -k systemd_persist
+-a always,exit -F arch=b64 -S connect -F success=1 -k outbound_conn

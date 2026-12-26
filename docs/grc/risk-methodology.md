@@ -133,3 +133,9 @@ risks and the highest residual score.
 `GET /api/v1/dashboard/risk` returns `trend`: running inherent and residual totals after
 every risk change. A finding adds its score to both; a containment changes residual by
 (after − before).
+
+## CRAMM-, MEHARI- and EBIOS RM-inspired methods
+
+Selectable with `GRC_RISK_METHODOLOGY` (`cramm_inspired_v1`, `mehari_inspired_v1`, `ebios_rm_inspired_v1`).
+Each returns its weights in `GET /api/v1/risk-methodologies` and in every explanation.
+They are team-defined simplifications, not the official methods.

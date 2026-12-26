@@ -24,7 +24,7 @@ Anything else returns **403**. A missing or wrong token returns **401**.
    and incident.
 3. Read assets with API-01. Asset IDs in `shared/fixtures/grc/assets.json` are stable;
    Red and Blue fixtures should reference those IDs (e.g. `juice-shop.lab` =
-   `fafa96fe-7dd9-4230-917e-43925ba830d2`).
+   `d8162aaf-6c70-42ed-8e96-7ffa40104d0e`).
 
 ## API-03 findings (Red)
 
@@ -85,5 +85,40 @@ Rules GRC enforces:
 ## Timeouts and retries (caller side)
 
 500 ms for API-01 and exercise reads; 5 s for POSTs and API-03R. Retry twice (after 1 s,
-then 3 s), then queue locally and resend on next start. Retries are safe: duplicates
-return 409 and never change risk twice.
+then 3 s), then queue locally and resend on the next start and on each periodic sync.
+A 429 is queued too and waits for `Retry-After`. Any other refusal except 409 (older
+contract, expired token, unknown exercise, invalid payload) is not retried: Blue keeps it in
+`outbox.dead.jsonl` in its state directory with status, reason and time. After fixing the
+cause, run `python -m blue_team requeue` in the Blue container. Only the newest revision per
+incident is resent, and duplicates return 409 and never change risk twice.
+
+## Deploying this release (GRC first, then Blue)
+
+The Incident contract gained `containment_status: "simulated"`, `alert_explanations` and
+`recommendation_reason`. The schema forbids unknown fields, so an older GRC answers 422 to
+a newer Blue. Blue keeps refused incidents in its dead-letter file; they do not reach GRC
+until it is upgraded and `python -m blue_team requeue` is run.
+
+1. Back up the GRC database (`/data/grc.db`; stop GRC or use `sqlite3 .backup`).
+2. Rebuild and start GRC. The container runs `alembic upgrade head`; migration
+   `0004_ai_governance` adds three `ai_models` columns with empty defaults.
+3. Check `GET /health`, then rebuild and start Blue, the frontend and Red.
+
+Settings to check: `BLUE_CORS_ORIGINS` (console origins), `BLUE_ANALYST_TOKEN` (standalone
+Blue now needs it for reading incidents, alerts and containment, not only for changes), and
+`GRC_BASE_URL` for Red (integrated mode verifies who starts a run). A Blue model saved by
+an earlier version is retrained on first start. A database seeded before this release keeps
+its old asset registry and AI model entries; seeding never overwrites existing rows.
+
+### Rolling back
+
+Roll back Blue first, then GRC. An older GRC image cannot start on an upgraded database
+(its `alembic upgrade head` does not know revision `0004_ai_governance`), so downgrade with
+the **new** image before switching back:
+
+1. Back up the database.
+2. With the new image: `alembic downgrade 0003_phases_4_6`. It refuses while any of the
+   three columns holds data; to remove them anyway set `GRC_ALLOW_DESTRUCTIVE_DOWNGRADE=1`.
+3. Start the older image.
+
+To recover, restore the backup, or upgrade again and copy the three columns back from it.

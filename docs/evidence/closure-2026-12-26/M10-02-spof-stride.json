@@ -1,0 +1,104 @@
+{
+  "http": 200,
+  "method": "asset-type STRIDE table and dependency graph",
+  "asset_count": 15,
+  "spof_count": 5,
+  "stride_categories_present": [],
+  "spof_examples": [
+    {
+      "asset": "core-sw01.corp.lab",
+      "stride": null,
+      "dependents": [
+        "db01.corp.lab",
+        "dc01.corp.lab",
+        "flask-lab-chat.lab",
+        "flask-lab.lab",
+        "fw-edge.corp.lab",
+        "fw01.corp.lab",
+        "juice-shop.lab",
+        "payments-api.corp.lab",
+        "web01.corp.lab",
+        "ws-fin-02.corp.lab",
+        "ws-hr-07.corp.lab",
+        "ws-it-01.corp.lab",
+        "ws-ops-04.corp.lab"
+      ]
+    },
+    {
+      "asset": "db01.corp.lab",
+      "stride": null,
+      "dependents": [
+        "payments-api.corp.lab"
+      ]
+    },
+    {
+      "asset": "dc01.corp.lab",
+      "stride": null,
+      "dependents": [
+        "ws-fin-02.corp.lab",
+        "ws-hr-07.corp.lab",
+        "ws-it-01.corp.lab",
+        "ws-ops-04.corp.lab"
+      ]
+    },
+    {
+      "asset": "flask-lab.lab",
+      "stride": null,
+      "dependents": [
+        "flask-lab-chat.lab"
+      ]
+    },
+    {
+      "asset": "fw01.corp.lab",
+      "stride": null,
+      "dependents": [
+        "flask-lab-chat.lab",
+        "flask-lab.lab",
+        "juice-shop.lab",
+        "payments-api.corp.lab"
+      ]
+    }
+  ],
+  "sample_asset": {
+    "asset_id": "545e9415-e369-4d17-97cc-6b0e4ce085f5",
+    "hostname": "core-sw01.corp.lab",
+    "criticality_tier": 2,
+    "spof": true,
+    "articulation_point": true,
+    "dependents": [
+      "db01.corp.lab",
+      "dc01.corp.lab",
+      "flask-lab-chat.lab",
+      "flask-lab.lab",
+      "fw-edge.corp.lab",
+      "fw01.corp.lab",
+      "juice-shop.lab",
+      "payments-api.corp.lab",
+      "web01.corp.lab",
+      "ws-fin-02.corp.lab",
+      "ws-hr-07.corp.lab",
+      "ws-it-01.corp.lab",
+      "ws-ops-04.corp.lab"
+    ],
+    "threats": [
+      {
+        "category": "spoofing",
+        "threat": "Address or route spoofing redirects traffic",
+        "basis": "asset type network_device",
+        "observed_by_red": false
+      },
+      {
+        "category": "information_disclosure",
+        "threat": "Traffic interception",
+        "basis": "asset type network_device",
+        "observed_by_red": false
+      },
+      {
+        "category": "denial_of_service",
+        "threat": "Device failure cuts connectivity",
+        "basis": "asset type network_device",
+        "observed_by_red": false
+      }
+    ]
+  }
+}

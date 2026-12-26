@@ -1,0 +1,61 @@
+{
+  "llm_backend": "ollama",
+  "ollama": "iso-ollama (secplat models, read-only mount)",
+  "M10-02": {
+    "http": 405,
+    "method": null,
+    "asset_count": 0,
+    "spof_count": 0,
+    "stride_categories_present": [],
+    "spof_examples": [],
+    "sample_asset": null
+  },
+  "frameworks_seeded": {
+    "EG-PDPL": 12,
+    "GDPR": 25,
+    "ISO-27001": 116,
+    "ISO-42001": 38,
+    "NIST-800-30": 15,
+    "NIST-800-53": 50,
+    "PCI-DSS": 63
+  },
+  "M09-02": {
+    "tried": [
+      {
+        "theme": "access",
+        "src": "GDPR Art. 15",
+        "tgt": "ISO-27001 A.5.15",
+        "http": 200,
+        "status": "unrelated"
+      },
+      {
+        "theme": "encrypt",
+        "src": "ISO-27001 A.8.24",
+        "tgt": "NIST-800-53 SC-13",
+        "http": 200,
+        "status": "drafted"
+      }
+    ],
+    "drafted": {
+      "src": "ISO-27001 A.8.24",
+      "tgt": "NIST-800-53 SC-13",
+      "status": "drafted",
+      "note": "AI draft: check it against both clauses before using it.",
+      "model": "ollama:qwen2.5:3b-instruct-q4_K_M",
+      "ai_generated": true,
+      "rationale": "Both clauses emphasize the use of approved cryptographic methods, albeit with slightly different wording. The source clause from ISO-27001 A.8.24 is more prescriptive, setting specific rules for cryptography and key management, while the target clause from NIST-800-53 SC-13 is more general, simply requiring the use of approved cryptography. They share the core obligation of ensuring that cryptographic methods used are authorized and reliable.",
+      "evidence": [
+        {
+          "requirement_id": "09c4b83d-e3ea-4810-8cfa-250abcb48d61",
+          "clause": "ISO-27001 A.8.24",
+          "quote": "Set rules for cryptography and key management."
+        },
+        {
+          "requirement_id": "cdad378e-a21a-4c90-9631-0edf9e22f987",
+          "clause": "NIST-800-53 SC-13",
+          "quote": "Use approved cryptography."
+        }
+      ]
+    }
+  }
+}

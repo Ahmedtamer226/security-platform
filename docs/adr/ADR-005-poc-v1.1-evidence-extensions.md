@@ -1,12 +1,18 @@
 # ADR-005: PoC v1.1 evidence extensions for web and API detections
 
-**Status:** Proposed (2026-12-14, extended 2026-12-15 and 2026-12-17) — awaiting Red + Blue + GRC approval · **Owner:** Ahmed Tamer (Red)
+**Status:** Partially accepted (2026-12-26) — §5 (`boolean_diff`) and §6 (`session_fixation`)
+implemented and exported; §1–§4 and option 3a remain proposed · Proposed 2026-12-14, extended
+2026-12-15 and 2026-12-17 · **Owner:** Ahmed Tamer (Red)
 
-> This is a **proposal for a shared-contract change**, to be reviewed alongside
-> `shared/contracts-v1`. It does **not** change the live PoC v1.0 schema. Per STD §11,
-> any `/shared` change needs approval from all three members; nothing here is applied
-> until that approval. Until then the affected detections ship as flagged, non-exported
-> `WebWeakness` / `ApiWeakness` records (see "Interim behaviour").
+> This began as a **proposal for a shared-contract change**. On 2026-12-26 the team
+> authorized the two M02-02 extensions (§5 boolean-based blind SQLi, §6 session
+> fixation/hijacking) to be implemented, so the live `poc_replay.schema.json` now carries
+> `boolean_diff` / `session_fixation` evidence types and the `session_check` verifier. The
+> remaining extensions (§1 error-signature granularity, §2 header subject, §3/3a weak-JWT
+> credential carry, §4 info-disclosure) are **not** applied: those detections still ship as
+> flagged, non-exported `WebWeakness` / `ApiWeakness` records (see "Interim behaviour").
+>
+> See "Decision (2026-12-26)" below for exactly what changed and the evidence.
 
 ## Context
 
@@ -169,18 +175,49 @@ id, so the planted value does **not** survive. CWE-384; MITRE T1563.
   additive parts leave existing fixtures and findings unaffected; the 3a rule change needs a
   Blue replay-side review because it widens what a valid PoC may send.
 
-## Interim behaviour (in effect now, until approval)
+## Decision (2026-12-26)
 
-- **M02-02** records error-based SQLi, CORS, clickjacking, **boolean-based blind SQLi** and
-  **session fixation/hijacking** as `WebWeakness`
-  (`red/src/red_team/orchestrator/web_session.py`).
+The team accepted §5 and §6 only, resolving the two open questions that bear on them:
+
+- **§5 — boolean-based blind SQLi:** `boolean_diff` is its own `EvidenceType`, reusing the
+  existing `response_diff` verifier (same provenance as time-based: "compare this response to
+  a benign baseline"). The `ResponseDiffProbe` gained an optional `ContentSampler` so one
+  probe class serves both timing and content diffs. A boolean PoC asserts `evidence_observed`
+  **false** on the always-true-predicate step (it matches the baseline) and **true** on the
+  always-false-predicate step (it diverges); both must hold for `vulnerable`.
+- **§6 — session fixation:** `session_fixation` is its own `EvidenceType` with a dedicated
+  `session_check` verifier (`SessionCheckProbe`), rather than reusing `cross_account` /
+  `state_change`. The proof is the login step's own `Set-Cookie`, so the replay engine now
+  captures response headers (`Exchange.headers`, `ResponseView.headers`). §3a's relaxation is
+  **not** adopted; instead a single narrow carve-out (`FIXATION_COOKIE_RE`,
+  `name=fixation-plant-<8–64>`) lets a step carry the planted literal cookie, and a cross-field
+  rule in `PocBase` refuses that pattern on any step whose `evidence.type` is not
+  `session_fixation`. Both the Pydantic validator and the generated schema `patternProperties`
+  enforce it.
+
+Both new types are in `PROBE_EVIDENCE`, so they can only promote when their probe reports
+`OBSERVED` during replay — the anti-hallucination gate (M04-03) is unchanged. Neither touches
+the meaning of any existing v1.0 PoC.
+
+**Evidence:** `red/src/red_team/verification/{timing_probe,session_probe}.py`,
+`red/src/red_team/orchestrator/web_session.py` (`_boolean_sqli_candidate`,
+`_session_fixation_candidate`) and `hypotheses.py` (planner wiring); shared contract +
+regenerated `platform_contracts`; tests in `test_timing_probe.py`, `test_session_probe.py`,
+and the two end-to-end `test_orchestrator_web_session.py::test_*_is_verified_and_exported`
+cases that drive a full `run_engine` → `promote` to a `vulnerable` `PocReplay`. Full Red
+suite: 2981 passed, 1 skipped (2026-12-26).
+
+## Interim behaviour (for the extensions still proposed)
+
+- **M02-02** records error-based SQLi, CORS and clickjacking as `WebWeakness`
+  (`red/src/red_team/orchestrator/web_session.py`). Boolean-based blind SQLi and session
+  fixation/hijacking now export as verifiable findings (see the decision above).
 - **M02-05** records weak-JWT and exposed-debug as `ApiWeakness`
   (`red/src/red_team/orchestrator/api_mobile.py`).
 
-None is a `PocCandidate`; none enters the R1 verify-then-promote gate; none is exported.
-Each engine's `discover()` yields only gate-verified candidates (XSS, SSRF, time-based blind
-SQLi; BOLA). This keeps the anti-hallucination guarantee (M04-03) intact while the taxonomy
-question is open.
+These remaining classes are not `PocCandidate`s; none enters the R1 verify-then-promote gate;
+none is exported. This keeps the anti-hallucination guarantee (M04-03) intact while the rest
+of the taxonomy question is open.
 
 ## Consequences
 
