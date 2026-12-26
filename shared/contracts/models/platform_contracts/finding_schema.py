@@ -407,6 +407,7 @@ class Verifier(Enum):
     TWO_ACCOUNT = 'two_account'
     STATE_CHECK = 'state_check'
     OUTPUT_INSPECTION = 'output_inspection'
+    SESSION_CHECK = 'session_check'
 
 
 class SarifDriver(BaseModel):

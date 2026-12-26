@@ -53,7 +53,7 @@
         },
         "^[cC][oO][oO][kK][iI][eE]$": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*$"
+          "pattern": "^(?:[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*|[A-Za-z0-9_.\\-]+=fixation-plant-[A-Za-z0-9_\\-]{8,64})$"
         }
       }
     },
@@ -135,7 +135,7 @@
       "additionalProperties": false,
       "required": ["type", "detail", "artifact_ref"],
       "properties": {
-        "type": { "enum": ["dom_execution", "timing_diff", "oob_callback", "cross_account", "state_change", "prompt_leak"] },
+        "type": { "enum": ["dom_execution", "timing_diff", "oob_callback", "cross_account", "state_change", "prompt_leak", "boolean_diff", "session_fixation"] },
         "detail": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "artifact_ref": {
           "oneOf": [
@@ -202,7 +202,7 @@
         "result": { "enum": ["vulnerable", "patched", "inconclusive"] },
         "control_check": { "$ref": "#/$defs/check_result" },
         "verified_at": { "$ref": "#/$defs/utc_timestamp", "description": "When the deterministic verifier finished and recorded its evidence (DRAFT semantics, ADR-004 D2)." },
-        "verifier": { "enum": ["playwright", "response_diff", "oob_listener", "two_account", "state_check", "output_inspection"] }
+        "verifier": { "enum": ["playwright", "response_diff", "oob_listener", "two_account", "state_check", "output_inspection", "session_check"] }
       },
       "if": { "properties": { "result": { "enum": ["vulnerable", "patched"] } } },
       "then": { "properties": { "control_check": { "const": "passed" } } }

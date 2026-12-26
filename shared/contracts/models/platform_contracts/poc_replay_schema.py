@@ -118,7 +118,7 @@ HeadersPatternProperty1 = TypeAliasType(
     Annotated[
         StrictStr,
         Field(
-            pattern='^[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*$'
+            pattern='^(?:[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\}(?:[ \\t]*;[ \\t]*[A-Za-z0-9_\\-]+=\\{\\{s(?:[1-9]|10)\\.[A-Za-z_][A-Za-z0-9_]*\\}\\})*|[A-Za-z0-9_.\\-]+=fixation-plant-[A-Za-z0-9_\\-]{8,64})$'
         ),
     ],
 )
@@ -239,6 +239,8 @@ class EvidenceType(Enum):
     CROSS_ACCOUNT = 'cross_account'
     STATE_CHANGE = 'state_change'
     PROMPT_LEAK = 'prompt_leak'
+    BOOLEAN_DIFF = 'boolean_diff'
+    SESSION_FIXATION = 'session_fixation'
 
 
 ArtifactRef = TypeAliasType(
@@ -333,6 +335,7 @@ class Verifier(Enum):
     TWO_ACCOUNT = 'two_account'
     STATE_CHECK = 'state_check'
     OUTPUT_INSPECTION = 'output_inspection'
+    SESSION_CHECK = 'session_check'
 
 
 class Replay(BaseModel):

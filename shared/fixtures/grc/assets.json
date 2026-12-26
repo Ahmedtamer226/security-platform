@@ -3,9 +3,9 @@
   "description": "Synthetic enterprise asset registry for the Red-Blue-GRC lab. No real hosts, people or data. asset_id values are stable so Red/Blue fixtures can reference them.",
   "assets": [
     {
-      "asset_id": "1881b415-a8dc-4d3c-845f-b78fa234d3a8",
+      "asset_id": "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01",
       "hostname": "dc01.corp.lab",
-      "ip_or_url": "10.10.0.10",
+      "ip_or_url": "172.22.0.40",
       "asset_type": "active_directory",
       "business_owner": "Identity Services Lead (synthetic)",
       "department": "IT Infrastructure",
@@ -41,7 +41,6 @@
         "NIST-800-53"
       ],
       "depends_on": [
-        "b1e811ef-3611-4079-803b-dcdb35258202",
         "545e9415-e369-4d17-97cc-6b0e4ce085f5"
       ]
     },
@@ -62,8 +61,8 @@
         "NIST-800-53"
       ],
       "depends_on": [
-        "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
-        "20627502-b018-4303-aeac-2eec7f33fc51"
+        "20627502-b018-4303-aeac-2eec7f33fc51",
+        "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4"
       ]
     },
     {
@@ -87,7 +86,7 @@
       ]
     },
     {
-      "asset_id": "fafa96fe-7dd9-4230-917e-43925ba830d2",
+      "asset_id": "d8162aaf-6c70-42ed-8e96-7ffa40104d0e",
       "hostname": "juice-shop.lab",
       "ip_or_url": "http://juice-shop.lab:3000",
       "asset_type": "web_application",
@@ -107,7 +106,7 @@
       ]
     },
     {
-      "asset_id": "1b17a560-1660-405f-81f1-4be5a0e486f4",
+      "asset_id": "31e37c5f-5e9f-44e7-a337-0be9271ea6f0",
       "hostname": "flask-lab.lab",
       "ip_or_url": "http://flask-lab.lab:5000",
       "asset_type": "rest_api",
@@ -145,7 +144,7 @@
         "ISO-27001"
       ],
       "depends_on": [
-        "1b17a560-1660-405f-81f1-4be5a0e486f4"
+        "31e37c5f-5e9f-44e7-a337-0be9271ea6f0"
       ]
     },
     {
@@ -166,66 +165,6 @@
       "depends_on": []
     },
     {
-      "asset_id": "b1e811ef-3611-4079-803b-dcdb35258202",
-      "hostname": "app01.corp.lab",
-      "ip_or_url": "10.10.1.30",
-      "asset_type": "linux_server",
-      "business_owner": "Platform Engineering (synthetic)",
-      "department": "IT Infrastructure",
-      "description": "Ubuntu application server hosting internal services.",
-      "criticality_tier": 2,
-      "mtd_minutes": 240,
-      "rpo_minutes": 60,
-      "applicable_standards": [
-        "ISO-27001",
-        "NIST-800-53"
-      ],
-      "depends_on": [
-        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
-      ]
-    },
-    {
-      "asset_id": "d821920d-536c-4207-bc16-0fced227ed57",
-      "hostname": "intranet.corp.lab",
-      "ip_or_url": "http://intranet.corp.lab",
-      "asset_type": "web_application",
-      "business_owner": "Internal Comms Manager (synthetic)",
-      "department": "Human Resources",
-      "description": "Staff intranet portal.",
-      "criticality_tier": 3,
-      "mtd_minutes": 1440,
-      "rpo_minutes": 720,
-      "applicable_standards": [
-        "ISO-27001",
-        "GDPR"
-      ],
-      "depends_on": [
-        "b1e811ef-3611-4079-803b-dcdb35258202",
-        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
-      ]
-    },
-    {
-      "asset_id": "804c18bd-5c48-41ab-9531-4c7fcd1843fd",
-      "hostname": "hr-app.corp.lab",
-      "ip_or_url": "http://hr-app.corp.lab:8081",
-      "asset_type": "web_application",
-      "business_owner": "HR Systems Owner (synthetic)",
-      "department": "Human Resources",
-      "description": "HR self-service app with synthetic employee records.",
-      "criticality_tier": 3,
-      "mtd_minutes": 1440,
-      "rpo_minutes": 240,
-      "applicable_standards": [
-        "ISO-27001",
-        "GDPR",
-        "EG-PDPL"
-      ],
-      "depends_on": [
-        "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
-        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
-      ]
-    },
-    {
       "asset_id": "521b2a61-a5b6-436d-85c6-f5a0d1763638",
       "hostname": "wiki.corp.lab",
       "ip_or_url": "http://wiki.corp.lab",
@@ -239,26 +178,117 @@
       "applicable_standards": [
         "ISO-27001"
       ],
+      "depends_on": []
+    },
+    {
+      "asset_id": "4c7d2e90-8f13-4b6a-a0d5-7e9b1c3f5a02",
+      "hostname": "fw-edge.corp.lab",
+      "ip_or_url": "172.22.0.1",
+      "asset_type": "firewall",
+      "business_owner": "Network Security Lead (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Lab gateway firewall whose logs Blue collects.",
+      "criticality_tier": 1,
+      "mtd_minutes": 30,
+      "rpo_minutes": 60,
+      "applicable_standards": [
+        "ISO-27001",
+        "PCI-DSS"
+      ],
       "depends_on": [
-        "b1e811ef-3611-4079-803b-dcdb35258202"
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
       ]
     },
     {
-      "asset_id": "9df2b3cb-a406-4353-9c19-0baa1b3ba515",
-      "hostname": "print01.corp.lab",
-      "ip_or_url": "10.10.2.40",
-      "asset_type": "windows_server",
-      "business_owner": "Office IT Support (synthetic)",
+      "asset_id": "9e2b6d14-5a7c-4f08-b3e1-8d4c2a6f9b03",
+      "hostname": "web01.corp.lab",
+      "ip_or_url": "172.22.0.51",
+      "asset_type": "linux_server",
+      "business_owner": "Platform Engineering (synthetic)",
       "department": "IT Infrastructure",
-      "description": "Windows print server for the office floor.",
-      "criticality_tier": 4,
-      "mtd_minutes": 4320,
-      "rpo_minutes": 10080,
+      "description": "Linux web host monitored through auth.log, syslog and auditd.",
+      "criticality_tier": 3,
+      "mtd_minutes": 480,
+      "rpo_minutes": 240,
       "applicable_standards": [
         "ISO-27001"
       ],
       "depends_on": [
-        "1881b415-a8dc-4d3c-845f-b78fa234d3a8"
+        "545e9415-e369-4d17-97cc-6b0e4ce085f5"
+      ]
+    },
+    {
+      "asset_id": "2f8a4c6e-1d3b-4e59-8a7f-6b0c9d2e4f04",
+      "hostname": "ws-hr-07.corp.lab",
+      "ip_or_url": "172.22.0.71",
+      "asset_type": "windows_server",
+      "business_owner": "Office IT Support (synthetic)",
+      "department": "Human Resources",
+      "description": "Staff Windows workstation (endpoint; the closest registry type).",
+      "criticality_tier": 4,
+      "mtd_minutes": 1440,
+      "rpo_minutes": 1440,
+      "applicable_standards": [
+        "ISO-27001",
+        "EG-PDPL"
+      ],
+      "depends_on": [
+        "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01"
+      ]
+    },
+    {
+      "asset_id": "7b3e5f81-9c2d-4a6e-b1f0-3d8a6c4e2b05",
+      "hostname": "ws-fin-02.corp.lab",
+      "ip_or_url": "172.22.0.72",
+      "asset_type": "windows_server",
+      "business_owner": "Office IT Support (synthetic)",
+      "department": "Finance",
+      "description": "Staff Windows workstation (endpoint; the closest registry type).",
+      "criticality_tier": 3,
+      "mtd_minutes": 720,
+      "rpo_minutes": 480,
+      "applicable_standards": [
+        "ISO-27001",
+        "PCI-DSS"
+      ],
+      "depends_on": [
+        "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01"
+      ]
+    },
+    {
+      "asset_id": "c5d9a2b7-4e1f-4c83-9a6d-0f2b8e5c7d06",
+      "hostname": "ws-it-01.corp.lab",
+      "ip_or_url": "172.22.0.73",
+      "asset_type": "windows_server",
+      "business_owner": "Office IT Support (synthetic)",
+      "department": "IT Infrastructure",
+      "description": "Staff Windows workstation (endpoint; the closest registry type).",
+      "criticality_tier": 3,
+      "mtd_minutes": 720,
+      "rpo_minutes": 480,
+      "applicable_standards": [
+        "ISO-27001"
+      ],
+      "depends_on": [
+        "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01"
+      ]
+    },
+    {
+      "asset_id": "e1a7c3d5-6b8f-4d2a-9c0e-5f7b9d1a3c07",
+      "hostname": "ws-ops-04.corp.lab",
+      "ip_or_url": "172.22.0.74",
+      "asset_type": "windows_server",
+      "business_owner": "Office IT Support (synthetic)",
+      "department": "Operations",
+      "description": "Staff Windows workstation (endpoint; the closest registry type).",
+      "criticality_tier": 4,
+      "mtd_minutes": 1440,
+      "rpo_minutes": 1440,
+      "applicable_standards": [
+        "ISO-27001"
+      ],
+      "depends_on": [
+        "6a1f0c52-3b9e-4d21-9f4a-2c8e7d1b0a01"
       ]
     }
   ]

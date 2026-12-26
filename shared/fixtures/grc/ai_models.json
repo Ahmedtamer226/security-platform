@@ -33,12 +33,30 @@
         "secrets redacted from prompts and logs"
       ],
       "evaluation_results": [],
-      "applicable_requirements": []
+      "applicable_requirements": [],
+      "autonomy_privilege_limits": [
+        "advisory only: proposes steps; the scope guard and step budget decide what is sent",
+        "cannot mark a finding verified",
+        "no access beyond the allow-listed lab targets"
+      ],
+      "data_minimisation": "Responses are truncated near the sink and secrets are redacted before prompting.",
+      "privacy_compliance": [
+        {
+          "regulation": "GDPR",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        },
+        {
+          "regulation": "EG-PDPL",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        }
+      ]
     },
     {
       "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e02",
       "name": "Blue behavioural anomaly detector",
-      "version": "Isolation Forest (to be confirmed by Youssef)",
+      "version": "blue-rf-1.2 (Random Forest; Isolation Forest drift guard)",
       "team": "blue",
       "purpose": "Scores normalised security events for anomalous behaviour (auth bursts, DNS entropy, lateral movement) and explains alerts with SHAP feature contributions.",
       "owner": "Youssef (Blue Team)",
@@ -61,8 +79,43 @@
         "human approval before containment on tier 1-2 assets",
         "protected-infrastructure allowlist"
       ],
-      "evaluation_results": [],
-      "applicable_requirements": []
+      "evaluation_results": [
+        {
+          "set": "synthetic held-out windows (same generator as training)",
+          "windows": 2048,
+          "hybrid": {
+            "TP": 100,
+            "TN": 1927,
+            "FP": 21,
+            "FN": 0,
+            "precision": 0.8264,
+            "recall": 1.0,
+            "f1": 0.905,
+            "accuracy": 0.9897,
+            "false_positive_rate": 0.01078
+          },
+          "report": "blue/reports/confusion_matrix.md"
+        }
+      ],
+      "applicable_requirements": [],
+      "autonomy_privilege_limits": [
+        "cannot contain by itself: a safety gate decides",
+        "tier 1-2 and unregistered assets always need human approval",
+        "low-confidence detections are never auto-contained"
+      ],
+      "data_minimisation": "Model input is 20 numeric behaviour counts per entity and time window, not raw log text.",
+      "privacy_compliance": [
+        {
+          "regulation": "GDPR",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        },
+        {
+          "regulation": "EG-PDPL",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        }
+      ]
     },
     {
       "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e03",
@@ -91,7 +144,23 @@
         "containment decided by rules and humans, not the LLM"
       ],
       "evaluation_results": [],
-      "applicable_requirements": []
+      "applicable_requirements": [],
+      "autonomy_privilege_limits": [
+        "writes text only: no tool or containment access"
+      ],
+      "data_minimisation": "Only the alert, up to four evidence lines per alert and asset criticality are prompted.",
+      "privacy_compliance": [
+        {
+          "regulation": "GDPR",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        },
+        {
+          "regulation": "EG-PDPL",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        }
+      ]
     },
     {
       "model_id": "0b3a6a52-7f2e-4f0d-9c1e-2d1f5a7c9e04",
@@ -122,7 +191,23 @@
         "LLM has no tools and no approval authority"
       ],
       "evaluation_results": [],
-      "applicable_requirements": []
+      "applicable_requirements": [],
+      "autonomy_privilege_limits": [
+        "drafts text for human review; approves and changes nothing on its own"
+      ],
+      "data_minimisation": "Only the clause or record being drafted from is prompted.",
+      "privacy_compliance": [
+        {
+          "regulation": "GDPR",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        },
+        {
+          "regulation": "EG-PDPL",
+          "status": "not_assessed",
+          "note": "Synthetic lab data only; a reviewer must record the assessment."
+        }
+      ]
     }
   ]
 }
