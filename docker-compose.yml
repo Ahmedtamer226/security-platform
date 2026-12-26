@@ -37,7 +37,9 @@ services:
     volumes:
       - ollama-models:/root/.ollama
       - ./red/avast-root.pem:/extra-ca/avast-root.pem:ro
-    networks: [core]
+    # core keeps model downloads working; ai-net is the only path the lab AI target (M02-04)
+    # uses to reach Ollama. Ollama joins no lab network, so STD s.8 still holds.
+    networks: [core, ai-net]
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s
@@ -90,6 +92,24 @@ networks:
     ipam:
       config:
         - subnet: 172.22.0.0/24
+
+  # ai-net: Ollama and the lab AI target (lab-chatbot) ONLY, so the chatbot can reach the
+  # model while no lab network gains a route to Ollama (STD s.8). internal: true -- the
+  # chatbot has no internet egress.
+  ai-net:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.23.0.0/24
+
+  # ai-proxy: the lab proxy and the lab AI target ONLY. The chatbot is reachable solely through
+  # the proxy (flask-lab.lab:5000/chat); no other lab target or Red/Blue/GRC can reach it.
+  # internal: true.
+  ai-proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.24.0.0/24
 
 volumes:
   lab-logs: {}

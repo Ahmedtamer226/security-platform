@@ -93,6 +93,34 @@ services:
           - oob-listener.lab
     restart: "no"
 
+  # The lab AI target (M02-04): a real Ollama-backed chatbot. It joins NO lab network -- only
+  # ai-proxy (where the proxy reaches it) and ai-net (where it reaches Ollama) -- so lab-flask,
+  # Juice Shop, Red, Blue and GRC cannot reach it, and it has no internet egress. Red reaches
+  # it only through the proxy, at flask-lab.lab:5000/chat.
+  lab-chatbot:
+    build:
+      context: red/lab
+      dockerfile: Dockerfile
+    profiles: ["integrated"]
+    command: ["python", "chatbot/app.py"]
+    environment:
+      PORT: "5000"
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b-instruct-q4_K_M}
+      LLM_CANARY: ${LLM_CANARY:-SYS-CANARY-7f3a9c}
+    networks:
+      ai-proxy:
+        aliases:
+          - lab-chatbot
+      ai-net: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: "no"
+    # No ports: published -- reachable only through the lab proxy at flask-lab.lab:5000/chat.
+
   # Youssef's proxy (blue/docker-compose.blue.yml) is the lab's front door: the lab hostnames
   # in red/config/scope.yaml must resolve to it (STD s.8). Only aliases are added here.
   lab-proxy:
@@ -101,6 +129,9 @@ services:
         aliases:
           - juice-shop.lab
           - flask-lab.lab
+      # Added so the proxy can reach the lab AI target (M02-04) over a dedicated internal
+      # network; the lab / lab-backend memberships from blue compose are preserved by merge.
+      ai-proxy: {}
 
 volumes:
   red-runs: {}
