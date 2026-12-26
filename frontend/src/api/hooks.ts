@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfig } from "../config/ConfigContext";
+import { useAuth } from "../app/auth/AuthContext";
 import { healthy } from "./http";
 import { redApi, type RunRecord } from "./red";
 import { blueApi, IngestReport, type IncidentAction } from "./blue";
@@ -10,13 +11,14 @@ export type ServiceName = "red" | "blue" | "grc";
 
 export function useApis() {
   const c = useConfig();
+  const { token } = useAuth();
   return useMemo(
     () => ({
-      red: redApi(c.urls.red, c.serviceToken),
-      blue: blueApi(c.urls.blue, c.analystToken),
+      red: redApi(c.urls.red, c.serviceToken, token),
+      blue: blueApi(c.urls.blue, c.analystToken, token),
       grc: grcApi(c.urls.grc, c.serviceToken),
     }),
-    [c.urls.red, c.urls.blue, c.urls.grc, c.analystToken, c.serviceToken],
+    [c.urls.red, c.urls.blue, c.urls.grc, c.analystToken, c.serviceToken, token],
   );
 }
 

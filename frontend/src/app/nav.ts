@@ -131,3 +131,14 @@ export function workspaceOf(pathname: string): WorkspaceId {
   const seg = pathname.split("/")[1] ?? "";
   return (["red", "blue", "grc", "admin"] as const).includes(seg as never) ? (seg as WorkspaceId) : "dashboard";
 }
+
+/** Which workspaces a signed-in GRC role works in (SRS M01-06). The services enforce it too. */
+const ROLE_WORKSPACES: Record<string, readonly WorkspaceId[]> = {
+  red_operator: ["dashboard", "red"],
+  soc_analyst: ["dashboard", "blue"],
+  ciso: ["dashboard", "blue", "grc"],
+  admin: ["dashboard", "red", "blue", "grc", "admin"],
+};
+export const mayOpenWorkspace = (authRole: string | null | undefined, id: WorkspaceId): boolean =>
+  id === "dashboard" || !!ROLE_WORKSPACES[authRole ?? ""]?.includes(id);
+

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { NavLink, useLocation } from "react-router";
 import { ChevronDown } from "lucide-react";
 import s from "./shell.module.css";
-import { WORKSPACES, type Role } from "./nav";
+import { mayOpenWorkspace, WORKSPACES, type Role } from "./nav";
+import { useAuth } from "./auth/AuthContext";
+import { useConfig } from "../config/ConfigContext";
 import { ICONS } from "./icons";
 import { Logo } from "./Logo";
 import { usePendingApprovals, useServiceRows } from "./status";
@@ -15,6 +17,8 @@ const BUILT = new Set(["5.1", "5.2", "5.3", "5.4", "5.5"]);
 export function Sidebar({ role, onNavigate }: { role: Role; onNavigate: () => void }) {
   const [closed, setClosed] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem("secplat.navClosed") ?? "{}"));
   const pending = usePendingApprovals();
+  const auth = useAuth();
+  const integrated = useConfig().mode === "integrated";
   const navRef = useRef<HTMLElement>(null);
   const loc = useLocation();
   useEffect(() => {
@@ -40,7 +44,7 @@ export function Sidebar({ role, onNavigate }: { role: Role; onNavigate: () => vo
         </div>
       </div>
       <nav className={s.nav} ref={navRef}>
-        {WORKSPACES.filter((w) => role === "all" || w.roles.includes(role)).map((w) => (
+        {WORKSPACES.filter((w) => (role === "all" || w.roles.includes(role)) && (!integrated || !auth.role || mayOpenWorkspace(auth.role, w.id))).map((w) => (
           <div key={w.id} className={`${s.group} ${closed[w.id] ? s.groupClosed : ""}`} style={{ "--g": WS_COLOR[w.id] } as CSSProperties}>
             {w.id !== "dashboard" && (
               <button className={s.groupHead} onClick={() => toggle(w.id)} aria-expanded={!closed[w.id]} title={w.label}>

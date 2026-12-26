@@ -28,7 +28,7 @@ export function KindPill({ alert }: { alert: Pick<Alert, "detection_sources"> })
   return <Pill tone={KIND_TONE[k]}>{KIND_LABEL[k]}</Pill>;
 }
 
-const STAGE_TONE = { pending: "warn", contained: "info", dismissed: "slate", failed: "bad", rolled_back: "slate", resolved: "ok" } as const;
+const STAGE_TONE = { pending: "warn", contained: "info", simulated: "warn", dismissed: "slate", failed: "bad", rolled_back: "slate", resolved: "ok" } as const;
 export function StagePill({ incident }: { incident: Incident }) {
   const s = incidentStage(incident);
   return <Pill tone={STAGE_TONE[s]} dot={s === "pending"}>{STAGE_LABEL[s]}</Pill>;

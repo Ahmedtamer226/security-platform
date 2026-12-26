@@ -16,9 +16,9 @@ export function GrcBanner() {
         {c.mode === "standalone" ? (
           <><b>Standalone mode:</b> GRC is never called (Standards §3). </>
         ) : (
-          <><b>Integrated mode:</b> GRC answers <code>/health</code>, but its <code>openapi.yaml</code> is not published, so no GRC route beyond API-01 and EX-01 is used. </>
+          <><b>Integrated mode:</b> tables and forms call GRC with your signed-in account, and GRC decides what your role may do. </>
         )}
-        Panels marked with a port show their final layout and fill in once that port is bound. Red and Blue evidence shown here is live.
+        Nothing on these pages is sample data.
       </div>
     </div>
   );

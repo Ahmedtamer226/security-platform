@@ -35,7 +35,7 @@ export function mitreGrid(alerts: Alert[]) {
   return { columns: ordered, unmapped, techniques: byTech.size };
 }
 
-export type IncidentStage = "pending" | "contained" | "dismissed" | "failed" | "rolled_back" | "resolved";
+export type IncidentStage = "pending" | "contained" | "simulated" | "dismissed" | "failed" | "rolled_back" | "resolved";
 
 export function resolvedAt(i: Incident): string | null {
   const v = i.contract?.resolved_at;
@@ -47,6 +47,7 @@ export function incidentStage(i: Incident): IncidentStage {
   switch (i.status) {
     case "pending_approval": return "pending";
     case "executed": return "contained";
+    case "simulated": return "simulated";
     case "not_required": return "dismissed";
     case "rolled_back": return "rolled_back";
     default: return "failed";
@@ -54,7 +55,7 @@ export function incidentStage(i: Incident): IncidentStage {
 }
 
 export const STAGE_LABEL: Record<IncidentStage, string> = {
-  pending: "Awaiting approval", contained: "Contained", dismissed: "Dismissed", failed: "Failed", rolled_back: "Rolled back", resolved: "Resolved",
+  pending: "Awaiting approval", contained: "Contained", simulated: "Simulated only", dismissed: "Dismissed", failed: "Failed", rolled_back: "Rolled back", resolved: "Resolved",
 };
 
 /** Actions service.py accepts in the incident's current state. */

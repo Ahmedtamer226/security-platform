@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Check, RotateCcw, ShieldCheck, Undo2, X } from "lucide-react";
 import type { Incident, IncidentAction } from "../../api/blue";
 import { useIncidentAction } from "../../api/hooks";
+import { useAuth } from "../../app/auth/AuthContext";
+import { LoginPanel } from "../../app/auth/LoginPanel";
 import { useConfig } from "../../config/ConfigContext";
 import { Button, CodeBlock, Drawer, KeyValue, Pill, Section, SeverityPill, Tabs, Tag, Timeline, downloadJson, useFeedback } from "../../design-system";
 import { dayTime, fmtDuration } from "../../shared/derive";
@@ -29,6 +31,11 @@ export function IncidentDrawer({ incident: i, onClose, onOpenAlert }: { incident
   const fb = useFeedback();
   const cfg = useConfig();
   const act = useIncidentAction();
+  const auth = useAuth();
+  // Integrated mode: Blue records the signed-in GRC user, and only these roles may change containment.
+  const integrated = cfg.mode === "integrated";
+  const analyst = integrated ? (auth.user?.username ?? "not signed in") : cfg.analystId;
+  const mayAct = !integrated || auth.role === "soc_analyst" || auth.role === "ciso";
   const allowed = allowedActions(i);
   const title = i.alerts[0]?.name ?? i.incident_id;
 
@@ -39,9 +46,9 @@ export function IncidentDrawer({ incident: i, onClose, onOpenAlert }: { incident
       return;
     }
     const body =
-      a === "approve" ? <>Blue will execute <b className="mono">{i.target ?? i.action}</b> on <b>{i.asset?.hostname ?? "the asset"}</b> (tier {i.asset?.criticality_tier ?? "?"}), recorded as <b className="mono">{cfg.analystId}</b>.</>
-      : a === "rollback" ? <>Every containment rule of this incident will be removed from the lab proxy and drivers, recorded as <b className="mono">{cfg.analystId}</b>.</>
-      : a === "retest" ? <>Blue replays the PoC of each related finding ({i.related_finding_ids.length}) against the lab. If all are <b>patched</b> with a passing control check, the incident resolves itself.</>
+      a === "approve" ? <>Blue will execute <b className="mono">{i.target ?? i.action}</b> on <b>{i.asset?.hostname ?? "the asset"}</b> (tier {i.asset?.criticality_tier ?? "?"}), recorded as <b className="mono">{analyst}</b>.</>
+      : a === "rollback" ? <>Every containment rule of this incident will be removed from the lab proxy and drivers, recorded as <b className="mono">{analyst}</b>.</>
+      : a === "retest" ? <>Blue checks the PoC of each related finding ({i.related_finding_ids.length}). Only a replay that really reaches the target is recorded, and only all <b>patched</b> resolves the incident. Without a live replayer the result is a prediction in the history.</>
       : a === "reject" ? <>No containment will run. Reason: “{text.trim()}”.</>
       : <>The incident is closed{text.trim() ? <> with the note “{text.trim()}”</> : " as verified clean"}.</>;
     if (!(await fb.confirm({ title: c.title, body, confirm: c.label, danger: c.danger }))) return;
@@ -84,9 +91,16 @@ export function IncidentDrawer({ incident: i, onClose, onOpenAlert }: { incident
             ["Resolved", dayTime(resolvedAt(i))],
             ["Sent to GRC (API-04)", i.last_post ? <>{i.last_post.queued ? <Pill tone="warn">queued</Pill> : <Pill tone={i.last_post.status && i.last_post.status < 300 ? "ok" : "bad"}>HTTP {i.last_post.status ?? "—"}</Pill>} <span className="dim">revision {i.last_post.revision ?? "—"}{i.last_post.error ? ` · ${i.last_post.error}` : ""}</span></> : "not sent"],
           ]} />
-          <Section title={`Analyst actions · as ${cfg.analystId}`}>
+          <Section title={`Analyst actions · as ${analyst}`}>
             {allowed.length === 0 ? (
               <p className={s.note}>No action is available in this state.</p>
+            ) : integrated && !auth.user ? (
+              <>
+                <p className={s.note}>Sign in with a SOC analyst or CISO account to approve or change containment.</p>
+                <LoginPanel embedded />
+              </>
+            ) : !mayAct ? (
+              <p className={s.note}>Your role ({auth.role}) may not change containment. Sign in as a SOC analyst or CISO.</p>
             ) : (
               <>
                 {(allowed.includes("reject") || allowed.includes("resolve")) && (
@@ -110,6 +124,11 @@ export function IncidentDrawer({ incident: i, onClose, onOpenAlert }: { incident
             )}
             <p className={s.note} style={{ marginTop: 10 }}>Containment on tier 1–2 assets always waits for a human; Blue records every action with the analyst ID.</p>
           </Section>
+          {i.brief && (
+            <Section title={`Incident brief (${i.brief_engine ?? "template"})`}>
+              <p className={s.note}>{i.brief}</p>
+            </Section>
+          )}
           <Section title={`Containment drivers (${i.drivers.length})`}>
             {i.drivers.length === 0 ? <p className={s.note}>Nothing executed yet.</p> : i.drivers.map((d, k) => (
               <div key={k} style={{ marginBottom: 10 }}>

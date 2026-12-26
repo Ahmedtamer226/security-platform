@@ -7,7 +7,7 @@ import type { DashboardData } from "../useDashboardData";
 import s from "../dashboard.module.css";
 
 const STATUS_TONE: Record<string, "warn" | "ok" | "bad" | "slate"> = {
-  pending_approval: "warn", executed: "ok", failed: "bad", rolled_back: "bad", not_required: "slate",
+  pending_approval: "warn", executed: "ok", simulated: "warn", failed: "bad", rolled_back: "bad", not_required: "slate",
 };
 
 export function ContainmentKpis({ d }: { d: DashboardData }) {

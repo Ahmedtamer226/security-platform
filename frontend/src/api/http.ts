@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 type Opts = {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "PATCH";
   body?: unknown;
   headers?: Record<string, string>;
   timeoutMs?: number;
@@ -35,10 +35,12 @@ function errorMessage(body: unknown): { message?: string; code?: string } {
 export async function request<T>(url: string, schema: ZodType<T>, opts: Opts = {}): Promise<T> {
   let res: Response;
   try {
+    // A FormData body (file upload) sets its own multipart Content-Type.
+    const form = typeof FormData !== "undefined" && opts.body instanceof FormData;
     res = await fetch(url, {
       method: opts.method ?? "GET",
-      headers: { ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}), ...opts.headers },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      headers: { ...(opts.body !== undefined && !form ? { "Content-Type": "application/json" } : {}), ...opts.headers },
+      body: form ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: AbortSignal.timeout(opts.timeoutMs ?? 8000),
     });
   } catch (e) {

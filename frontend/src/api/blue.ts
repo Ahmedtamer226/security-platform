@@ -54,7 +54,7 @@ export const Alert = z.looseObject({
 });
 export type Alert = z.infer<typeof Alert>;
 
-export const IncidentStatus = z.enum(["not_required", "pending_approval", "executed", "failed", "rolled_back"]);
+export const IncidentStatus = z.enum(["not_required", "pending_approval", "executed", "simulated", "failed", "rolled_back"]);
 
 export const PocRetest = z.looseObject({
   poc_id: z.string(),
@@ -84,6 +84,8 @@ export const Incident = z.looseObject({
   action: z.string().nullable().optional(),
   target: z.string().nullable().optional(),
   plan_note: z.string().nullable().optional(),
+  brief: z.string().nullable().optional(), // M06-04: one brief for the correlated alerts
+  brief_engine: z.string().nullable().optional(),
   gate: z.looseObject({ decision: z.string(), reason: z.string().optional() }).nullable().optional(),
   approved_by: z.string().nullable().optional(),
   revision: z.number().optional(),
@@ -146,13 +148,16 @@ export type IngestResult = z.infer<typeof IngestResult>;
 
 export type IncidentAction = "approve" | "reject" | "rollback" | "retest" | "resolve";
 
-export function blueApi(base: string, analystToken: string) {
+/** `sessionToken` is the signed-in GRC session: in integrated mode Blue accepts only that for changes. */
+export function blueApi(base: string, analystToken: string, sessionToken: string | null = null) {
   const u = (p: string) => `${base}/api/v1/blue${p}`;
-  const auth = analystToken ? { "X-Analyst-Token": analystToken } : undefined;
+  const auth: Record<string, string> = {};
+  if (analystToken) auth["X-Analyst-Token"] = analystToken;
+  if (sessionToken) auth.Authorization = `Bearer ${sessionToken}`;
   return {
-    alerts: () => request(u("/alerts"), z.array(Alert)),
-    incidents: () => request(u("/incidents"), z.array(Incident)),
-    containment: () => request(u("/containment"), Containment),
+    alerts: () => request(u("/alerts"), z.array(Alert), { headers: auth }),
+    incidents: () => request(u("/incidents"), z.array(Incident), { headers: auth }),
+    containment: () => request(u("/containment"), Containment, { headers: auth }),
     // The endpoint returns {} when no evaluation report exists yet.
     metrics: () => request(u("/metrics"), z.union([Metrics, z.object({}).strict().transform(() => null)])),
     ingest: () => request(u("/ingest"), IngestResult, { method: "POST", headers: auth, timeoutMs: 120000 }),

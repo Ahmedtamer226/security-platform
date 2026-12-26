@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { Gauge, TrendingDown, TrendingUp } from "lucide-react";
 import type { RiskDashboard } from "../../../api/grc-read";
 import { Card, PageHeader, Stat, Stats } from "../../../design-system";
+import { dayTime } from "../../../shared/derive";
 import { useEvidence } from "../../../shared/useEvidence";
 import { GrcBanner, PortCard } from "../shared";
 import { LiveBody, LiveTag, useGrcRead } from "../live";
@@ -54,6 +55,31 @@ export default function PosturePage() {
                     Residual distribution:{" "}
                     {Object.entries(d.residual_distribution).map(([k, v]) => `${k} ${v}`).join(" · ") || "—"}
                   </p>
+                  {d.risk_by_asset.length > 0 && (
+                    <table className={s.delta} aria-label="Posture before and after containment, per asset">
+                      <thead><tr><th>Asset</th><th>Inherent (before)</th><th>Residual (after)</th><th>Δ posture</th></tr></thead>
+                      <tbody>
+                        {d.risk_by_asset.map((a) => (
+                          <tr key={a.asset_id}>
+                            <td>{a.hostname ?? a.asset_id.slice(0, 8)}</td><td>{a.inherent_total}</td><td>{a.residual_total}</td>
+                            <td>{a.residual_total - a.inherent_total}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {d.recent_containments.length > 0 && (
+                    <table className={s.delta} aria-label="Latest residual risk changes from Blue incidents">
+                      <thead><tr><th>Latest change on</th><th>Before</th><th>After</th><th>When</th></tr></thead>
+                      <tbody>
+                        {d.recent_containments.map((c) => (
+                          <tr key={`${c.risk_id}-${c.at}`}>
+                            <td>{c.hostname ?? "—"}</td><td>{c.residual_before ?? "—"}</td><td>{c.residual_after}</td><td>{dayTime(c.at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </>
               )}
             </LiveBody>

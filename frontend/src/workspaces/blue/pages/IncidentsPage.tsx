@@ -12,7 +12,7 @@ import { BlueGate, StagePill, TierPill } from "../shared";
 import s from "../blue.module.css";
 
 type Row = Incident & { stage: IncidentStage };
-const STAGE_ORDER: Record<IncidentStage, number> = { pending: 0, failed: 1, contained: 2, rolled_back: 3, dismissed: 4, resolved: 5 };
+const STAGE_ORDER: Record<IncidentStage, number> = { pending: 0, failed: 1, simulated: 2, contained: 3, rolled_back: 4, dismissed: 5, resolved: 6 };
 
 export default function IncidentsPage() {
   return (

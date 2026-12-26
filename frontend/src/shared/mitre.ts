@@ -6,6 +6,7 @@
 export type Technique = { id: string; name: string; tactics: string[] };
 
 export const TECHNIQUES: Record<string, Technique> = {
+  "T1021": { id: "T1021", name: "Remote Services (lateral movement)", tactics: ["Lateral Movement"] },
   "T1110": { id: "T1110", name: "Brute Force", tactics: ["Credential Access"] },
   "T1110.003": { id: "T1110.003", name: "Password Spraying", tactics: ["Credential Access"] },
   "T1558.003": { id: "T1558.003", name: "Kerberoasting", tactics: ["Credential Access"] },
@@ -24,7 +25,7 @@ export const TECHNIQUES: Record<string, Technique> = {
 };
 
 /** Tactic order of the ATT&CK Enterprise matrix (only tactics Blue covers appear in the grid). */
-export const TACTIC_ORDER = ["Initial Access", "Execution", "Persistence", "Privilege Escalation", "Credential Access", "Collection", "Command and Control", "Exfiltration"];
+export const TACTIC_ORDER = ["Initial Access", "Execution", "Persistence", "Privilege Escalation", "Credential Access", "Lateral Movement", "Collection", "Command and Control", "Exfiltration"];
 
 /** A sub-technique falls back to its parent (T1071.004 -> T1071) when only the parent is listed. */
 export function technique(id: string): Technique | null {

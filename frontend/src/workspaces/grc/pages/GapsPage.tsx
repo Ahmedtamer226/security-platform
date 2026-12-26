@@ -1,36 +1,22 @@
 import { Link } from "react-router";
-import { Route } from "lucide-react";
-import { Card, EmptyState, Loading, PageHeader, Pill, SeverityPill, Tag } from "../../../design-system";
+import { Card, EmptyState, Loading, PageHeader, SeverityPill, Tag } from "../../../design-system";
 import { cvssBand } from "../../../shared/derive";
 import { useEvidence } from "../../../shared/useEvidence";
 import { evidenceLinks } from "../derive";
-import { GrcBanner, PortCard, PortTag } from "../shared";
+import { GrcBanner } from "../shared";
+import { Workflows } from "../actions";
+import { GAP_FLOWS } from "../flows";
 import s from "../grc.module.css";
 
 export default function GapsPage() {
   const ev = useEvidence();
   const links = evidenceLinks(ev.blue.incidents);
-  const node = (title: string, live: boolean, body: React.ReactNode, port?: string) => (
-    <div className={`${s.chainNode} ${live ? s.chainLive : s.chainAwait}`}>
-      <h5>{title}</h5>
-      <div style={{ fontSize: 13 }}>{body}</div>
-      {port ? <PortTag port={port} /> : <Pill tone="ok">live</Pill>}
-    </div>
-  );
   return (
     <>
       <PageHeader title="Gaps & Traceability" subtitle="Where a control meets one framework but misses another, drift flagged by successful Red exploits, and the end-to-end trace graph." srs={["M09-03", "M09-04"]} />
       <div className={s.stack}>
         <GrcBanner />
-        <Card title="Traceability chain (M09-04)" icon={<Route />}>
-          <div className={s.chain}>
-            {node("Regulatory clause", false, "From the regulatory library", "grc.traceability")}
-            {node("Organisational control", false, "Mapped control", "grc.traceability")}
-            {node("Policy / SOP", false, "Policy hierarchy node", "grc.policies")}
-            {node("Red / Blue evidence", true, ev.red.pending || ev.blue.pending ? "…" : <><b>{ev.red.findings.length}</b> verified findings · <b>{links.length}</b> incidents linked to findings</>)}
-            {node("Risk register item", false, "Risk it updates", "grc.risks")}
-          </div>
-        </Card>
+        <Workflows title="Gaps, drift and traceability (M09-03, M09-04)" flows={GAP_FLOWS} />
         <Card title="Live evidence links" subtitle="incidents Blue tied to Red findings">
           {ev.blue.pending ? <Loading compact /> : links.length === 0 ? (
             <EmptyState compact title="No incident is linked to a Red finding yet" />
@@ -49,7 +35,6 @@ export default function GapsPage() {
           )}
           <p className={s.note} style={{ marginTop: 10 }}>Blue reads these finding IDs from GRC's findings for the exercise (API-03R); in standalone mode it reads Red's shared PoC fixtures instead. IDs not in Red's local export queue show without details.</p>
         </Card>
-        <PortCard port="grc.gaps" title="Compliance gaps & drift (M09-03)" columns={["Control", "Satisfies", "Misses", "Nuance", "Drift", "Red findings"]} what="Controls that satisfy framework A but miss framework B's nuance, and controls flagged as drifted because a Red exploit succeeded against them." />
       </div>
     </>
   );

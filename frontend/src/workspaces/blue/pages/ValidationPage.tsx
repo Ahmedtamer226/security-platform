@@ -33,7 +33,7 @@ function Validation() {
       body: <>Blue replays {i.related_finding_ids.length} PoC(s) against the lab. A finding counts as <b>patched</b> only if the exploit fails and the benign control request still passes.</>,
       confirm: "Retest",
     });
-    if (ok) act.mutate({ id: i.incident_id, action: "retest" }, { onSuccess: (r) => fb.toast(r.poc_retests.length ? `Retested ${r.poc_retests.length} PoC(s)` : "No related finding is available from GRC to replay", r.poc_retests.length ? "ok" : "info"), onError: (e) => fb.toast(`Retest failed: ${e.message}`, "error") });
+    if (ok) act.mutate({ id: i.incident_id, action: "retest" }, { onSuccess: (r) => fb.toast(r.poc_retests.length ? `Retested ${r.poc_retests.length} PoC(s)` : "No target was tested: no live replayer or no related finding. Any lab-twin prediction is in the incident history.", r.poc_retests.length ? "ok" : "info"), onError: (e) => fb.toast(`Retest failed: ${e.message}`, "error") });
   };
 
   const cols = useMemo<ColumnDef<Incident, any>[]>(() => [

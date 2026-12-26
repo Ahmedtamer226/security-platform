@@ -18,7 +18,7 @@ const inputStyle: React.CSSProperties = {
  * GRC sign-in. Posts username + password to the real GRC /auth/login via the auth context.
  * No credentials are stored or echoed; the bearer token the context keeps lives only in memory.
  */
-export function LoginPanel() {
+export function LoginPanel({ embedded = false }: { embedded?: boolean }) {
   const auth = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +32,7 @@ export function LoginPanel() {
 
   return (
     <>
-      <PageHeader title="Sign in to the GRC Hub" subtitle="Governance, Risk & Compliance requires a human session." />
+      {!embedded && <PageHeader title="Sign in to the GRC Hub" subtitle="Governance, Risk & Compliance requires a human session." />}
       <Card title="GRC sign-in" icon={<ShieldCheck />} subtitle="bearer session · GRC /auth/login">
         <form onSubmit={onSubmit} style={{ display: "grid", gap: 14, maxWidth: 360 }} aria-label="GRC sign-in">
           <label style={{ display: "grid", gap: 6 }}>

@@ -697,8 +697,8 @@ async function loadBlue() {
   try { await getJson(CFG.blue + "/health", { timeout: 2500 }); S.blueUp = true; }
   catch { S.blueUp = false; return; }
   const [inc, al, cont, met] = await Promise.allSettled([
-    getJson(CFG.blue + "/api/v1/blue/incidents"), getJson(CFG.blue + "/api/v1/blue/alerts"),
-    getJson(CFG.blue + "/api/v1/blue/containment"), S.metrics ? Promise.resolve(S.metrics) : getJson(CFG.blue + "/api/v1/blue/metrics")]);
+    getJson(CFG.blue + "/api/v1/blue/incidents", { headers: blueHeaders() }), getJson(CFG.blue + "/api/v1/blue/alerts", { headers: blueHeaders() }),
+    getJson(CFG.blue + "/api/v1/blue/containment", { headers: blueHeaders() }), S.metrics ? Promise.resolve(S.metrics) : getJson(CFG.blue + "/api/v1/blue/metrics")]);
   if (inc.status === "fulfilled") S.incidents = inc.value;
   if (al.status === "fulfilled") S.alerts = al.value;
   if (cont.status === "fulfilled") S.containment = cont.value;

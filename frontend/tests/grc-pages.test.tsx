@@ -39,7 +39,7 @@ function wrap(ui: React.ReactNode) {
 
 const PAGES = { PosturePage, RegulationsPage, PoliciesPage, MappingPage, GapsPage, RisksPage, TreatmentPage, ApprovalsPage, ContinuityPage, BreachPage, AarPage, ExercisesPage };
 
-describe("GRC pages (standalone, GRC ports unbound)", () => {
+describe("GRC pages (standalone, no GRC calls)", () => {
   for (const [name, Page] of Object.entries(PAGES)) {
     it(`${name} renders and never calls GRC`, async () => {
       wrap(<Page />);
@@ -50,12 +50,10 @@ describe("GRC pages (standalone, GRC ports unbound)", () => {
     });
   }
 
-  it("port-backed submit buttons stay disabled while their port is unbound", () => {
+  it("GRC write forms stay disabled and say why without a GRC session", () => {
     wrap(<TreatmentPage />);
-    expect((screen.getByRole("button", { name: "Optimise portfolio" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/Budget cap/), { target: { value: "50000" } });
-    expect(screen.getByText("Cap: 50,000")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Optimise portfolio" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Record treatment" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Not connected: needs integrated mode/)).toBeTruthy();
   });
 
   it("BIA validator rejects RTO + WRT > MTD as the user types", () => {
@@ -67,9 +65,11 @@ describe("GRC pages (standalone, GRC ports unbound)", () => {
     expect(screen.getByText(/Valid: RTO \+ WRT = 240/)).toBeTruthy();
   });
 
-  it("CISO sign-off needs a 30-character rationale and the signer confirmation", () => {
+  it("CISO sign-off asks for a rationale, the password and a signature", () => {
     wrap(<ApprovalsPage />);
-    fireEvent.change(screen.getByLabelText(/Rationale/), { target: { value: "too short" } });
-    expect(screen.getByRole("alert").textContent).toMatch(/At least 30 characters/);
+    expect(screen.getByLabelText(/Rationale/)).toBeTruthy();
+    expect(screen.getByLabelText(/Your password/)).toBeTruthy();
+    expect(screen.getByLabelText(/I am the accountable Risk Owner\/CISO/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Sign decision" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

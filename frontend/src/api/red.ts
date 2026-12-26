@@ -153,7 +153,7 @@ export type ScopeView = z.infer<typeof ScopeView>;
 
 /** `serviceToken` is sent as X-Service-Token (Standards §4) when set: Red requires it whenever
  *  ADMIN_SERVICE_TOKEN is configured on the service (always in integrated mode). */
-export function redApi(base: string, serviceToken = "") {
+export function redApi(base: string, serviceToken = "", sessionToken: string | null = null) {
   const u = (p: string) => `${base}/api/v1/red${p}`;
   const headers = serviceToken ? { "X-Service-Token": serviceToken } : undefined;
   return {
@@ -164,7 +164,12 @@ export function redApi(base: string, serviceToken = "") {
     scope: () => request(u("/scope"), ScopeView, { headers }),
     services: () => request(u("/services"), z.array(ServiceCheck), { timeoutMs: 10000, headers }),
     startRun: (opts: { noLlm: boolean }) =>
-      request(u("/runs"), RunSummary, { method: "POST", body: { live: true, no_llm: opts.noLlm }, headers }),
+      request(u("/runs"), RunSummary, {
+        method: "POST",
+        body: { live: true, no_llm: opts.noLlm },
+        // Integrated mode: Red records which GRC operator started the run.
+        headers: sessionToken ? { ...headers, Authorization: `Bearer ${sessionToken}` } : headers,
+      }),
   };
 }
 export type RedApi = ReturnType<typeof redApi>;

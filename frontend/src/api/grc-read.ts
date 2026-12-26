@@ -51,6 +51,9 @@ export const RiskDashboard = z.looseObject({
     inherent_total: num,
     residual_total: num,
   }),
+  // M10-04 before/after: per asset (inherent vs residual) and per containment event.
+  risk_by_asset: z.array(z.looseObject({ asset_id: z.string(), hostname: z.string().nullable(), inherent_total: num, residual_total: num })).default([]),
+  recent_containments: z.array(z.looseObject({ incident_id: z.string(), risk_id: z.string(), hostname: z.string().nullable(), residual_before: num.nullable(), residual_after: num, at: z.string() })).default([]),
   inherent_distribution: z.record(z.string(), num),
   residual_distribution: z.record(z.string(), num),
   stride: z.record(z.string(), num),

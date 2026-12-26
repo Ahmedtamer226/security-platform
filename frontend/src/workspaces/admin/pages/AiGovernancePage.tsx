@@ -6,6 +6,8 @@ import type { AiModelRow } from "../../../api/grc-read";
 import { LiveBody, LiveTag, useGrcRead } from "../../grc/live";
 import { plannerOutcomes } from "../derive";
 import { useModelData } from "../useAdminData";
+import { Workflows } from "../../grc/actions";
+import { AI_MODEL_FLOWS } from "../../grc/flows";
 import s from "../admin.module.css";
 
 const live = (v: React.ReactNode, ok = true) => <Pill tone={ok ? "ok" : "slate"} dot>{v}</Pill>;
@@ -82,6 +84,7 @@ export default function AiGovernancePage() {
             )}
           </Card>
         </div>
+        <Workflows title="ISO/IEC 42001 and PDPL/GDPR assessment" flows={AI_MODEL_FLOWS} />
         <p className={s.note}>Each card's model name, status and counts are live. The controls listed are the safeguards documented in Red's <span className="mono">orchestrator/planner.py</span> and Blue's <span className="mono">triage/rag.py</span>, <span className="mono">detection/ml.py</span> and <span className="mono">blue.yaml</span>.</p>
       </div>
     </>

@@ -1,12 +1,15 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { AlarmClock, Users } from "lucide-react";
+import { AlarmClock } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { BreachRow } from "../../../api/grc-read";
 import { Card, EmptyState, Loading, PageHeader, Pill } from "../../../design-system";
 import { dayTime } from "../../../shared/derive";
 import { useEvidence } from "../../../shared/useEvidence";
-import { GrcBanner, PortCard, PortTag } from "../shared";
+import { GrcBanner } from "../shared";
 import { LivePortTable, useGrcRead } from "../live";
+import { Workflows } from "../actions";
+import { BREACH_FLOWS } from "../flows";
 import s from "../grc.module.css";
 
 const BREACH_COLS: ColumnDef<BreachRow, any>[] = [
@@ -17,6 +20,37 @@ const BREACH_COLS: ColumnDef<BreachRow, any>[] = [
   { header: "Status", accessorKey: "status" },
 ];
 
+/** Time left on GRC's deadline. The period itself is never computed here. */
+export function remaining(deadline: string, now: number): string {
+  const ms = Date.parse(deadline) - now;
+  const s2 = (n: number) => String(n).padStart(2, "0");
+  const t = Math.floor(Math.abs(ms) / 1000);
+  return `${ms < 0 ? "overdue " : ""}${Math.floor(t / 3600)}:${s2(Math.floor(t / 60) % 60)}:${s2(t % 60)}`;
+}
+
+function Clocks({ rows, connected }: { rows: BreachRow[]; connected: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const running = rows.filter((b) => b.status !== "notified" && b.status !== "not_required");
+  return (
+    <Card title="Running notification clocks" icon={<AlarmClock />}>
+      {!connected ? <p className={s.note}>Not connected: sign in to GRC to see the clocks. GDPR allows 72 hours from awareness (Art. 33).</p>
+        : running.length === 0 ? <p className={s.note}>No open breach case.</p>
+        : running.map((b) => (
+          <div key={b.breach_id} style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
+            <b>{b.title}</b><span className="dim">{b.regulation}</span>
+            {b.deadline_at
+              ? <span className={s.clock} style={Date.parse(b.deadline_at) < now ? { color: "var(--bad)" } : undefined}>{remaining(b.deadline_at, now)}</span>
+              : <Pill tone="warn">no deadline: {b.status}</Pill>}
+          </div>
+        ))}
+    </Card>
+  );
+}
+
 export default function BreachPage() {
   const ev = useEvidence();
   const open = ev.blue.incidents.filter((i) => typeof i.contract?.resolved_at !== "string");
@@ -26,18 +60,7 @@ export default function BreachPage() {
       <PageHeader title="Breach Clocks" subtitle="CSIRT role matrix and live countdowns for statutory breach notification: the GDPR 72-hour window and Egypt PDPL reporting." srs={["M12-03"]} />
       <div className={s.stack}>
         <GrcBanner />
-        <div className={s.grid2}>
-          <Card title="GDPR" icon={<AlarmClock />} actions={<PortTag port="grc.breach" />}>
-            <p className={s.note}>Notify the supervisory authority within <b>72 hours</b> of becoming aware of a personal-data breach (Art. 33).</p>
-            <div className={s.clock} style={{ marginTop: 10, color: "var(--ink-3)" }}>--:--:--</div>
-            <p className={s.note}>A clock starts when GRC opens a breach case and records the awareness time.</p>
-          </Card>
-          <Card title="Egypt PDPL (Law 151/2020)" icon={<AlarmClock />} actions={<PortTag port="grc.breach" />}>
-            <p className={s.note}>Report the breach to the Personal Data Protection Centre within the deadline GRC holds for PDPL.</p>
-            <div className={s.clock} style={{ marginTop: 10, color: "var(--ink-3)" }}>--:--:--</div>
-            <p className={s.note}>The UI counts down from GRC's deadline; it never computes the statutory period itself.</p>
-          </Card>
-        </div>
+        <Clocks rows={breaches.data ?? []} connected={breaches.enabled} />
         <Card title="Open Blue incidents" subtitle="candidates for a breach case · live">
           {ev.blue.pending ? <Loading compact /> : open.length === 0 ? <EmptyState compact title="No open incident" /> : (
             open.map((i) => (
@@ -54,7 +77,7 @@ export default function BreachPage() {
         </Card>
         <div className={s.grid2}>
           <LivePortTable port="grc.breach" title="Breach cases" query={breaches} columns={BREACH_COLS} columnsHint={["Case", "Incident", "Regime", "Aware at", "Deadline", "Remaining", "Status"]} emptyTitle="No breach cases opened yet." what="Every open case with a live countdown; overdue cases turn red." />
-          <PortCard port="grc.breach" title="CSIRT escalation matrix" icon={<Users />} columns={["Order", "Role", "Holder"]} what="Who is escalated to, in order, for each severity." />
+          <Workflows title="Breach cases and CSIRT (M12-02, M12-03)" flows={BREACH_FLOWS} />
         </div>
       </div>
     </>

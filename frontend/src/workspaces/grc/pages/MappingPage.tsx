@@ -3,8 +3,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { MAPPING_RELATIONS } from "../../../api/ports/contracts";
 import type { MappingRow } from "../../../api/grc-read";
 import { Card, PageHeader, Pill, type Tone } from "../../../design-system";
-import { GrcBanner, PortCard } from "../shared";
+import { GrcBanner } from "../shared";
 import { LivePortTable, useGrcRead } from "../live";
+import { Workflows } from "../actions";
+import { MAPPING_FLOWS } from "../flows";
 import s from "../grc.module.css";
 
 const clause = (x: { framework_id: string; clause_id?: string | null }) => `${x.framework_id}${x.clause_id ? " " + x.clause_id : ""}`;
@@ -42,7 +44,7 @@ export default function MappingPage() {
           </p>
         </Card>
         <LivePortTable port="grc.mapping" title="Mappings" query={mappings} columns={MAPPING_COLS} columnsHint={["Source control", "Target control(s)", "Relation", "Rationale", "Clause evidence"]} emptyTitle="No control mappings recorded yet." what="Each row opens the full rationale with the cited clauses from both frameworks side by side." />
-        <PortCard port="grc.mapping" title="Coverage matrix" what="Framework × framework heatmap of how many controls are equivalent, overlapping, partial or framework-specific." />
+        <Workflows title="Requirements and mappings (M09-01, M09-02)" flows={MAPPING_FLOWS} />
       </div>
     </>
   );

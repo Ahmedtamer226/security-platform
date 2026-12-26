@@ -4,6 +4,7 @@ import { AppShell } from "./AppShell";
 import { ALL_PAGES } from "./nav";
 import { NotFound, PlannedPage, RouteError } from "./PlannedPage";
 import { GrcGuard } from "./auth/GrcGuard";
+import { WorkspaceGuard } from "./auth/WorkspaceGuard";
 import { Loading } from "../design-system";
 
 // Each workspace is its own lazily-loaded chunk.
@@ -83,8 +84,10 @@ const router = createBrowserRouter([
           path: p.path === "/" ? undefined : p.path.slice(1),
           index: p.path === "/" ? true : undefined,
           errorElement: <RouteError />,
-          // Every /grc/* route is behind the GRC human-session gate (Increment 1).
-          element: p.path.startsWith("/grc/") ? <GrcGuard>{content}</GrcGuard> : content,
+          // Every /grc/* route is behind the GRC human-session gate (Increment 1); Red, SOC and
+          // Admin open only for the roles that work there (M01-06).
+          element: p.path.startsWith("/grc/") ? <GrcGuard>{content}</GrcGuard>
+            : p.workspace === "dashboard" ? content : <WorkspaceGuard workspace={p.workspace}>{content}</WorkspaceGuard>,
         };
       }),
       { path: "*", element: <NotFound /> },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_PAGES, WORKSPACES, workspaceOf } from "../src/app/nav";
+import { ALL_PAGES, WORKSPACES, workspaceOf, mayOpenWorkspace } from "../src/app/nav";
 import { PORTS } from "../src/api/ports/registry";
 
 /** Every mandatory feature of SRS v2.0 Part A (M01-01 … M12-04). */
@@ -28,3 +28,15 @@ describe("navigation model", () => {
     for (const w of WORKSPACES) for (const p of w.pages) expect(workspaceOf(p.path)).toBe(w.id);
   });
 });
+
+describe("role workspaces (M01-06)", () => {
+  it("lets each signed-in role open only its own workspaces", () => {
+    const open = (role: string | null) => (["red", "blue", "grc", "admin"] as const).filter((w) => mayOpenWorkspace(role, w));
+    expect(open("red_operator")).toEqual(["red"]);
+    expect(open("soc_analyst")).toEqual(["blue"]);
+    expect(open("ciso")).toEqual(["blue", "grc"]);
+    expect(open("admin")).toEqual(["red", "blue", "grc", "admin"]);
+    expect(open(null)).toEqual([]);
+  });
+});
+

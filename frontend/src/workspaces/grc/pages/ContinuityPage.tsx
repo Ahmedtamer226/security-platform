@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Building2, FileSearch, Timer } from "lucide-react";
+import { Building2, Timer } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { SITE_TYPES } from "../../../api/ports/contracts";
 import type { BiaRow } from "../../../api/grc-read";
 import { useGrcAssets } from "../../../api/hooks";
 import { Card, PageHeader, Pill } from "../../../design-system";
 import { validateBia, type BiaInput } from "../derive";
-import { Field, FilePick, GrcBanner, inputClass, PortCard, PortSubmit, PortTag } from "../shared";
+import { Field, GrcBanner, inputClass } from "../shared";
 import { LivePortTable, useGrcRead } from "../live";
+import { Workflows } from "../actions";
+import { CONTINUITY_FLOWS } from "../flows";
 import s from "../grc.module.css";
 
 const BIA_COLS: ColumnDef<BiaRow, any>[] = [
@@ -29,8 +31,6 @@ export default function ContinuityPage() {
   const bia = useGrcRead<BiaRow[]>("grc.bia", "list", (a) => a.bia());
   const [asset, setAsset] = useState("");
   const [v, setV] = useState<BiaInput>({ rto: "", wrt: "", mtd: "", rpo: "" });
-  const [sla, setSla] = useState<File | null>(null);
-  const [slaErr, setSlaErr] = useState<string | null>(null);
   const touched = Object.values(v).some((x) => x !== "");
   const r = validateBia(v);
   const set = (k: keyof BiaInput) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value });
@@ -46,7 +46,7 @@ export default function ContinuityPage() {
       <div className={s.stack}>
         <GrcBanner />
         <div className={s.wide}>
-          <Card title="BIA timeline validator (M12-01)" icon={<Timer />} actions={<PortTag port="grc.bia" />}>
+          <Card title="BIA timeline validator (M12-01)" icon={<Timer />}>
             {assets.data && assets.data.length > 0 && (
               <div style={{ marginBottom: 12 }}>
                 <Field label="Asset (API-01)" hint="fills MTD and RPO from GRC's asset profile">
@@ -74,7 +74,6 @@ export default function ContinuityPage() {
                 <Pill tone="warn">Incomplete or invalid values</Pill>
               )}
             </div>
-            <PortSubmit port="grc.bia" label="Save BIA entry" valid={r.ok} />
           </Card>
           <Card title="Recovery site types (M12-02)" icon={<Building2 />}>
             <div className={s.stack} style={{ gap: 8 }}>
@@ -83,16 +82,7 @@ export default function ContinuityPage() {
           </Card>
         </div>
         <LivePortTable port="grc.bia" title="BIA register" query={bia} columns={BIA_COLS} columnsHint={["Asset", "RTO", "WRT", "MTD", "Slack (MTD − RTO − WRT)", "RPO", "Updated"]} emptyTitle="No BIA entries recorded yet." what="Every validated BIA entry; GRC refuses any entry that breaks the invariant." />
-        <div className={s.grid2}>
-          <PortCard port="grc.continuity" title="Off-site recommendations" columns={["Asset", "Recommended site", "Why", "Est. cost"]} what="GRC recommends Cold, Warm, Hot, Mirrored or Shared per asset from its MTD and the budget." />
-          <Card title="Vendor SLA auditor (M12-02)" icon={<FileSearch />} actions={<PortTag port="grc.continuity" />}>
-            <FilePick accept=".pdf,.docx,.txt" label="Vendor SLA document" maxMb={15} onFile={(f, e) => { setSla(f); setSlaErr(e); }} />
-            {slaErr && <span className="mono" style={{ color: "var(--bad)", fontSize: 12 }}>{slaErr}</span>}
-            {sla && <div className="mono dim" style={{ fontSize: 12, marginTop: 8 }}>{sla.name} (kept in this browser)</div>}
-            <p className={s.note} style={{ marginTop: 10 }}>GRC flags vague uptime language and unenforceable or missing penalty clauses, quoting each clause.</p>
-            <PortSubmit port="grc.continuity" label="Audit SLA" valid={!!sla} />
-          </Card>
-        </div>
+        <Workflows title="BIA, recovery sites and SLA audit (M12-01, M12-02)" flows={CONTINUITY_FLOWS} />
       </div>
     </>
   );

@@ -1,12 +1,11 @@
-import { useState } from "react";
 import { Network } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CORE_FRAMEWORKS } from "../../../api/ports/contracts";
 import type { PolicyRow } from "../../../api/grc-read";
-import { Card, PageHeader, Select } from "../../../design-system";
-import { parseControlIds } from "../derive";
-import { Field, GrcBanner, inputClass, PortSubmit, PortTag } from "../shared";
+import { Card, PageHeader } from "../../../design-system";
+import { GrcBanner } from "../shared";
 import { LivePortTable, useGrcRead } from "../live";
+import { Workflows } from "../actions";
+import { POLICY_FLOWS } from "../flows";
 import s from "../grc.module.css";
 
 const POLICY_COLS: ColumnDef<PolicyRow, any>[] = [
@@ -25,9 +24,6 @@ const TIERS = [
 ];
 
 export default function PoliciesPage() {
-  const [fw, setFw] = useState<string>(CORE_FRAMEWORKS[0]);
-  const [controls, setControls] = useState("");
-  const ids = parseControlIds(controls);
   const policies = useGrcRead<PolicyRow[]>("grc.policies", "list", (a) => a.policies());
   return (
     <>
@@ -45,15 +41,7 @@ export default function PoliciesPage() {
               ))}
             </div>
           </Card>
-          <Card title="Generate a hierarchy" actions={<PortTag port="grc.policies" />}>
-            <div className={s.stack} style={{ gap: 12 }}>
-              <Select label="Framework" value={fw} onChange={setFw} options={CORE_FRAMEWORKS.map((f) => ({ value: f, label: f }))} />
-              <Field label="Controls to cover" hint={ids.length ? `${ids.length} control(s): ${ids.slice(0, 6).join(", ")}${ids.length > 6 ? "…" : ""}` : "comma or space separated, e.g. A.5.1 A.8.2"}>
-                <textarea className={inputClass()} value={controls} onChange={(e) => setControls(e.target.value)} />
-              </Field>
-            </div>
-            <PortSubmit port="grc.policies" label="Generate Policy → Standard → SOP" valid={ids.length > 0} />
-          </Card>
+          <Workflows title="Write, approve and read policies" flows={POLICY_FLOWS} />
         </div>
         <LivePortTable port="grc.policies" title="Document tree" query={policies} columns={POLICY_COLS} columnsHint={["Tier", "Title", "Parent", "Controls", "Version", "Updated"]} emptyTitle="No policies generated yet." what="The generated tree: each policy expands to its standards and each standard to its SOPs, with the controls each one cites." />
       </div>
