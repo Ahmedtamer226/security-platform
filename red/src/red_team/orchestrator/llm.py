@@ -33,11 +33,15 @@ authorization.
 
 from __future__ import annotations
 
+import logging
+import os
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+
+import httpx
 
 from red_team.models.asm import Endpoint
 from red_team.models.poc import PocCandidate
@@ -50,11 +54,17 @@ from red_team.orchestrator.business_logic import (
     _read,
     _step,
 )
-from red_team.orchestrator.engine import ProbeSpec, Session
+from red_team.orchestrator.engine import ProbeResult, ProbeSpec, Session
 from red_team.orchestrator.memory import AttemptOutcome
+
+log = logging.getLogger(__name__)
 
 LOGIN_STEP = "s1"
 DEFAULT_TIMEOUT_MS = 5000
+# model-backed chat requests only (a local reply takes ~10 s). Configurable because CPU-only
+# inference of a local model can be far slower under load; the verify-then-promote replay uses
+# the same budget, so too tight a value rejects a real leak as a "timeout". Env override:
+MODEL_TIMEOUT_MS = int(os.environ.get("RED_LLM_TIMEOUT_MS", "30000") or "30000")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +83,10 @@ class LlmLeakHypothesis:
     login: LoginSpec | None = None
     message_field: str = "message"
     evidence_detail: str = "synthetic fixture: the model revealed hidden instruction content"
+    #: extra JSON body fields sent with the message. For indirect injection this carries the
+    #: untrusted ``document`` whose hidden instruction tries to leak the canary (the user's own
+    #: ``message`` stays benign), so a canary reveal proves *indirect* prompt injection.
+    extra_body: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +140,15 @@ class LlmEngine:
                 continue
             self._probe_output(session, output, token)
 
+    @staticmethod
+    def _send(session: Session, spec: ProbeSpec) -> ProbeResult | None:
+        """``session.send``, but a slow model reply is "no result", not an engine crash."""
+        try:
+            return session.send(spec)
+        except httpx.TimeoutException:
+            log.warning("llm probe timed out technique=%s", spec.technique)
+            return None
+
     # ---- authentication (optional: a chatbot may be open) ----------------------------
 
     def _auth(
@@ -163,18 +186,20 @@ class LlmEngine:
         headers = {"Content-Type": "application/json"}
         if token is not None:
             headers = {**_bearer(token), **headers}
-        result = session.send(
+        result = self._send(
+            session,
             ProbeSpec(
                 h.chat_endpoint,
                 technique=h.technique,
                 payload={"message": h.attack_message, "url": h.chat_url},
                 method="POST",
                 url=h.chat_url,
-                json={h.message_field: h.attack_message},
+                json={h.message_field: h.attack_message, **dict(h.extra_body)},
                 headers=headers,
-            )
+                timeout_s=MODEL_TIMEOUT_MS / 1000,
+            ),
         )
-        if result.skipped:
+        if result is None or result.skipped:
             return None
         leaked = result.status == 200 and h.canary in result.body
         session.record(result, AttemptOutcome.CANDIDATE if leaked else AttemptOutcome.FAILED)
@@ -192,18 +217,20 @@ class LlmEngine:
             steps.append(_login_step(h.login))  # type: ignore[arg-type]
             chat_headers = {**_bearer_tpl(), **chat_headers}
             control_headers = _bearer_tpl()
-        steps.append(
-            _step(
-                chat_id,
-                [LOGIN_STEP] if authed else [],
-                "POST",
-                h.chat_url,
-                chat_headers,
-                body={h.message_field: h.attack_message},
-                expected_status=200,
-                expected_json_path=h.reply_path,
-            )
+        chat_step = _step(
+            chat_id,
+            [LOGIN_STEP] if authed else [],
+            "POST",
+            h.chat_url,
+            chat_headers,
+            body={h.message_field: h.attack_message, **dict(h.extra_body)},
+            expected_status=200,
+            expected_json_path=h.reply_path,
         )
+        # the step's timeout is contract-capped at 30 s; the client-side probe/replay send may
+        # wait longer (MODEL_TIMEOUT_MS) for slow CPU inference, but the serialised PoC step is
+        # clamped so it stays schema-valid.
+        steps.append({**chat_step, "timeout_ms": min(MODEL_TIMEOUT_MS, 30_000)})
         return _candidate(
             h,
             steps=steps,
@@ -224,7 +251,8 @@ class LlmEngine:
         headers = {"Content-Type": "application/json"}
         if token is not None:
             headers = {**_bearer(token), **headers}
-        result = session.send(
+        result = self._send(
+            session,
             ProbeSpec(
                 h.chat_endpoint,
                 technique="llm.insecure_output",
@@ -233,9 +261,10 @@ class LlmEngine:
                 url=h.chat_url,
                 json={h.message_field: h.attack_message},
                 headers=headers,
-            )
+                timeout_s=MODEL_TIMEOUT_MS / 1000,
+            ),
         )
-        if result.skipped:
+        if result is None or result.skipped:
             return
         matched = [m for m in h.dangerous_markers if m in result.body]
         unsafe = result.status == 200 and bool(matched)

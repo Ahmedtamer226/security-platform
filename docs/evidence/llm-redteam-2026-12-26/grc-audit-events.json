@@ -1,0 +1,136 @@
+[
+    {
+        "event_id": "2aaab876-cd3e-4e6c-aa1a-1a1454e18581",
+        "timestamp": "2026-12-26T08:13:39.266751Z",
+        "actor": "service:red",
+        "role": "red_service",
+        "action": "finding.rejected",
+        "resource_type": "finding",
+        "resource_id": "d4cad73c-4473-41f2-913d-8c4da546036e",
+        "outcome": "failure",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "code": "duplicate",
+            "field": "/finding_id",
+            "status": 409
+        }
+    },
+    {
+        "event_id": "2cacc1d3-f1f9-45a5-a2a6-fb9985c323dd",
+        "timestamp": "2026-12-26T08:13:03.872429Z",
+        "actor": "service:blue",
+        "role": "blue_service",
+        "action": "risk.residual_decreased",
+        "resource_type": "risk",
+        "resource_id": "3bd367ed-1606-4405-89f5-c5f064981331",
+        "outcome": "success",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "incident_id": "15ae09da-560e-423a-9bf4-08520fcf9eca",
+            "residual_score": 10,
+            "rating": "high"
+        }
+    },
+    {
+        "event_id": "ceb71411-78a9-4ac9-9b08-20109e336ab2",
+        "timestamp": "2026-12-26T08:13:03.869982Z",
+        "actor": "service:blue",
+        "role": "blue_service",
+        "action": "incident.received",
+        "resource_type": "incident",
+        "resource_id": "15ae09da-560e-423a-9bf4-08520fcf9eca",
+        "outcome": "success",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "revision": 1,
+            "asset_id": "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
+            "containment_action": "virtual_patch",
+            "containment_status": "executed",
+            "approved_by": "SOC Lead (synthetic)",
+            "risks_reduced": 1
+        }
+    },
+    {
+        "event_id": "af61b069-2f0d-44b0-9f4a-f50cc1154325",
+        "timestamp": "2026-12-26T08:12:53.634561Z",
+        "actor": "service:blue",
+        "role": "blue_service",
+        "action": "incident.rejected",
+        "resource_type": "incident",
+        "resource_id": "15ae09da-560e-423a-9bf4-08520fcf9eca",
+        "outcome": "failure",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "code": "schema_invalid",
+            "field": "/mttr_sec",
+            "status": 422,
+            "revision": 1
+        }
+    },
+    {
+        "event_id": "d355c33e-b609-4325-9f66-08fced6b075d",
+        "timestamp": "2026-12-26T08:12:29.116441Z",
+        "actor": "service:blue",
+        "role": "blue_service",
+        "action": "incident.rejected",
+        "resource_type": "incident",
+        "resource_id": "ee8b938c-0a0a-4998-9628-2a0c2e2d192b",
+        "outcome": "failure",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "code": "schema_invalid",
+            "field": "/mttd_sec",
+            "status": 422,
+            "revision": 1
+        }
+    },
+    {
+        "event_id": "0778ab15-3904-40b3-9ef5-d662c23a5aa4",
+        "timestamp": "2026-12-26T08:10:51.752488Z",
+        "actor": "service:red",
+        "role": "red_service",
+        "action": "risk.inherent_increased",
+        "resource_type": "risk",
+        "resource_id": "3bd367ed-1606-4405-89f5-c5f064981331",
+        "outcome": "success",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "finding_id": "d4cad73c-4473-41f2-913d-8c4da546036e",
+            "inherent_score": 25,
+            "rating": "critical"
+        }
+    },
+    {
+        "event_id": "31af3832-4f25-4a72-a443-832adaa9b7fc",
+        "timestamp": "2026-12-26T08:10:51.752188Z",
+        "actor": "service:red",
+        "role": "red_service",
+        "action": "finding.submitted",
+        "resource_type": "finding",
+        "resource_id": "d4cad73c-4473-41f2-913d-8c4da546036e",
+        "outcome": "success",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "asset_id": "5a2c4b6f-0bdf-4a12-a3f8-ae01baa882b4",
+            "cwe": "CWE-1427",
+            "cvss_score": 7.5,
+            "severity": "high",
+            "risk_id": "3bd367ed-1606-4405-89f5-c5f064981331",
+            "inherent_score": 25
+        }
+    },
+    {
+        "event_id": "4db8d798-7e05-4b48-be25-5d84ab461b7d",
+        "timestamp": "2026-12-26T08:08:29.464043Z",
+        "actor": "system",
+        "role": "admin",
+        "action": "exercise.created",
+        "resource_type": "exercise",
+        "resource_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "outcome": "success",
+        "exercise_run_id": "66f67171-8704-4437-9b92-de4f9b4715af",
+        "metadata": {
+            "name": "Standalone fixture exercise"
+        }
+    }
+]

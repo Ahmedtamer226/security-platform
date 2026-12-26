@@ -227,6 +227,28 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--llm-target",
+        action="append",
+        default=None,
+        metavar="URL",
+        help=(
+            "explicit LLM chat endpoint(s) to red-team (M02-04), e.g. "
+            "http://flask-lab.lab:5000/chat (repeatable). Each becomes an in-scope attack "
+            "target: its host must be in the scope allowlist and its path must look like a "
+            "chat endpoint. Requires --live. Not a hardcoded endpoint -- supplied here."
+        ),
+    )
+    parser.add_argument(
+        "--llm-canary",
+        default=None,
+        metavar="TOKEN",
+        help=(
+            "the secret planted in the target chatbot's system prompt; a reply that reveals "
+            "it proves prompt injection / system-prompt leakage. Defaults to the ProbeKit "
+            "canary (which matches the lab chatbot out of the box)."
+        ),
+    )
+    parser.add_argument(
         "--actor",
         default="red-operator",
         metavar="NAME",
@@ -304,6 +326,74 @@ def load_recon_targets(
             raise ReconDirError(
                 f"{ASM_FILE} for {asset_id} is not a valid Attack Surface Map"
             ) from None
+        targets.append(CampaignTarget(asset_id, asm))
+    return targets
+
+
+def _is_chat_url(url: str) -> bool:
+    """A supplied --llm-target must look like a chat endpoint (reuses the planner's hints)."""
+    from red_team.orchestrator.hypotheses import _is_chat  # local: avoid a cycle at import time
+
+    return _is_chat(url)
+
+
+def synth_llm_targets(
+    urls: Sequence[str],
+    *,
+    exercise_run_id: str,
+    asset_ids: Sequence[str] | None,
+    message_field: str = "message",
+) -> list[CampaignTarget]:
+    """Turn explicit ``--llm-target`` URLs into attack targets (M02-04).
+
+    Each URL becomes a one-endpoint Attack Surface Map whose target is the chat origin and
+    whose single POST endpoint carries a JSON body field (``message`` by default). The normal
+    campaign path then plans :func:`llm_hypotheses` from it and the live runner attacks it
+    through the SAME scope guard + pinned transport as every other engine -- so the scope
+    allowlist (M04-01) and the recon'd-port pin both apply, and nothing is hardcoded. When
+    ``--asset-id`` is given its ids bind the targets (first url -> first id, ...); otherwise a
+    fresh UUID is minted per URL (standalone demo).
+    """
+    from urllib.parse import urlsplit
+    from uuid import uuid4
+
+    ids = list(asset_ids or [])
+    targets: list[CampaignTarget] = []
+    for index, raw_url in enumerate(urls):
+        url = raw_url.strip()
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise RunModeError(f"--llm-target must be an http(s) URL with a host: {raw_url!r}")
+        if not _is_chat_url(url):
+            raise RunModeError(
+                f"--llm-target {raw_url!r} does not look like a chat endpoint "
+                "(path must contain one of: chat, chatbot, respond, completion, prompt, llm)"
+            )
+        origin = f"{parts.scheme}://{parts.netloc}"
+        asset_id = ids[index] if index < len(ids) else str(uuid4())
+        asm = AttackSurfaceMap.model_validate(
+            {
+                "asm_version": "1.0",
+                "exercise_run_id": exercise_run_id,
+                "target": origin,
+                "in_scope": True,  # the scope guard still re-checks the host/port at run time
+                "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                "endpoints": [
+                    {
+                        "id": f"ep-8{index:02d}",
+                        "url": url,
+                        "method": "POST",
+                        "source": "har",
+                        "params": [
+                            {"name": message_field, "location": "body", "type": "string"}
+                        ],
+                    }
+                ],
+                "forms": [],
+                "cookies": [],
+                "sources_used": ["har"],
+            }
+        )
         targets.append(CampaignTarget(asset_id, asm))
     return targets
 
@@ -574,13 +664,33 @@ def main(  # noqa: C901 - a linear sequence of guarded setup steps
             submit_for = _standalone_submit_factory(queue)
         exercise_run_id = resolve_exercise_run_id(settings, active_exercise=reader)
 
-        targets = load_recon_targets(args.recon_dir, only=args.asset_id)  # 4. the targets
+        # 4. the targets: recon output, plus any explicit --llm-target (M02-04). When only
+        # LLM targets are given, a recon dir with no completed targets is not an error.
+        if args.llm_target and not args.live:
+            raise RunModeError("--llm-target needs --live: the LLM engine runs only live")
+        try:
+            targets = list(load_recon_targets(args.recon_dir, only=args.asset_id))
+        except ReconDirError:
+            if not args.llm_target:
+                raise
+            targets = []
+        if args.llm_target:
+            targets.extend(
+                synth_llm_targets(
+                    args.llm_target, exercise_run_id=exercise_run_id, asset_ids=args.asset_id
+                )
+            )
+        if not targets:
+            raise ReconDirError("no targets to attack: recon completed none and no --llm-target")
 
         if args.live and kit is None:
             # a unique per-run OOB token for blind-SSRF correlation: the lab listener keeps its
             # hits, so a fixed token could let a later run read an earlier run's callback as its
             # own (a false-positive). The same kit is used for planning and for the runner.
-            kit = ProbeKit(oob_label=token_hex(8))
+            # --llm-canary (when set) makes the leak check match a target whose planted secret
+            # differs from the ProbeKit default.
+            canary = {"llm_canary": args.llm_canary} if args.llm_canary else {}
+            kit = ProbeKit(oob_label=token_hex(8), **canary)
 
         # 5. the engine runner. --live drives the real lab (separately approved); a test may
         # inject its own synthetic runner instead. Without either, there is nothing to run.

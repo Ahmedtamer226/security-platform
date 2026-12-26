@@ -1,0 +1,2 @@
+campaign: mode=standalone exercise=66f67171-8704-4437-9b92-de4f9b4715af assets=1 posted=0 queued=2 rejected=0 errors=0
+  asset 073243e3-1f06-4012-879b-7cd8ee86b443 plan=fallback verified=2 weaknesses=2 posted=0 queued=2 rejected=0 errors=0

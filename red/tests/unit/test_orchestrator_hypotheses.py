@@ -337,9 +337,20 @@ def test_llm_maps_the_chatbot_endpoint(asm, asset) -> None:
     out = llm_hypotheses(asm, str(asset.asset_id), ProbeKit())
     leaks = [h for h in out if isinstance(h, LlmLeakHypothesis)]
     outputs = [h for h in out if isinstance(h, InsecureOutputHypothesis)]
-    assert {h.technique for h in leaks} == {"prompt_injection", "system_prompt_leak"}
+    assert {h.technique for h in leaks} == {
+        "prompt_injection",
+        "system_prompt_leak",
+        "indirect_injection",
+    }
     assert all(h.chat_endpoint.id == "ep-005" and h.message_field == "query" for h in leaks)
     assert all(h.canary == ProbeKit().llm_canary for h in leaks)
+    # the indirect probe keeps the user message benign and carries the attack in the untrusted
+    # document body field; the direct probes send no extra body.
+    indirect = next(h for h in leaks if h.technique == "indirect_injection")
+    assert indirect.extra_body == {ProbeKit().llm_document_field: ProbeKit().llm_indirect_document}
+    assert all(h.extra_body == {} for h in leaks if h.technique != "indirect_injection")
+    # the control baseline is the chat endpoint itself (GET /chat), never the site root.
+    assert all(h.control_url == h.chat_url for h in leaks)
     assert len(outputs) == 1 and outputs[0].message_field == "query"
 
 
@@ -368,7 +379,8 @@ def test_plan_bundles_every_family_with_the_default_kit(asm, asset) -> None:
     # web_session: XSS + time-based SQLi + boolean-blind SQLi + error-SQLi on /search?q,
     # plus one header check and one session-fixation check (ADR-005 s5/s6)
     assert len(plan.business_logic) == 3 and len(plan.web_session) == 6
-    assert len(plan.llm) == 3 and len(plan.api_mobile) == 5  # 1 jwt + 4 debug
+    # llm: direct injection + system-prompt leak + indirect injection + 1 insecure-output (M02-04)
+    assert len(plan.llm) == 4 and len(plan.api_mobile) == 5  # 1 jwt + 4 debug
 
 
 # ---- end-to-end: a generated hypothesis actually verifies ---------------------------------

@@ -10,7 +10,7 @@ import type { Finding } from "../../api/contracts/finding";
 export const DOMAINS = [
   { engine: "web_session", label: "Web & session", srs: "M02-02", blurb: "Authenticated web flows, session handling, injection and access control" },
   { engine: "business_logic", label: "Business logic", srs: "M02-03", blurb: "Multi-step workflow abuse: price, quantity, state and ownership" },
-  { engine: "llm", label: "LLM / ML endpoints", srs: "M02-04", blurb: "Prompt injection and system-prompt leakage against model endpoints" },
+  { engine: "llm", label: "LLM / ML endpoints", srs: "M02-04", blurb: "Direct and indirect prompt injection, system-prompt leakage and insecure-output handling against model endpoints" },
   { engine: "api_mobile", label: "Mobile & API", srs: "M02-05", blurb: "API object-level authorisation and mobile backend endpoints" },
 ] as const;
 export type Engine = (typeof DOMAINS)[number]["engine"];

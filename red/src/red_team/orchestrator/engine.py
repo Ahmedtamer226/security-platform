@@ -70,6 +70,7 @@ class ProbeSpec:
     content: str | bytes | None = None
     headers: Mapping[str, str] | None = None
     marker: str | None = None
+    timeout_s: float | None = None  # None keeps the client default
 
 
 @dataclass(slots=True)
@@ -198,6 +199,7 @@ class Session:
                 json=spec.json,
                 content=spec.content,
                 headers=dict(spec.headers) if spec.headers else None,
+                timeout=httpx.USE_CLIENT_DEFAULT if spec.timeout_s is None else spec.timeout_s,
             )
         except BaseException:
             # the request was counted but never completed; keep memory consistent
