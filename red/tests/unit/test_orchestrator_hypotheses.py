@@ -412,3 +412,8 @@ def test_a_generated_idor_hypothesis_verifies_through_the_gate(
     assert isinstance(finding, PocReplay) and finding.vulnerability.cwe == "CWE-639"
     assert finding.replay.result is ReplayResult.VULNERABLE
     assert finding.replay.verifier is Verifier.TWO_ACCOUNT
+
+
+def test_probe_kit_repr_omits_credentials() -> None:
+    kit = ProbeKit(credentials={"password": "private-test-marker"})
+    assert "private-test-marker" not in repr(kit)

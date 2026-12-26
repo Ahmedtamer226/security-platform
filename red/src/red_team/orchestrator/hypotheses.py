@@ -177,6 +177,7 @@ class ProbeKit:
     """Synthetic, lab-specific payload vocabulary the ASM cannot supply (all offline)."""
 
     credentials: Mapping[str, Any] = field(
+        repr=False,
         default_factory=lambda: {"email": "synthetic.user@lab", "password": "lab-only-pass-1"}
     )
     token_path: str = "$.authentication.token"  # noqa: S105 - a JSONPath, not a secret
