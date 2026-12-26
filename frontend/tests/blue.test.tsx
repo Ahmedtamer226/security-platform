@@ -43,6 +43,14 @@ const incident = (over: Record<string, unknown> = {}) =>
   });
 
 describe("blue derivations", () => {
+  it("keeps unmapped host evidence in both alerts and incidents", () => {
+    const asset = { asset_id: null, hostname: "unmapped" };
+    const alert = Alert.parse({ ...ALERT, asset });
+    const incident = Incident.parse({ incident_id: "test", status: "open", asset, alerts: [alert] });
+    expect(incident.alerts[0]?.asset?.asset_id).toBeNull();
+    expect(Alert.safeParse({ ...ALERT, asset: { asset_id: 12 } }).success).toBe(false);
+  });
+
   it("classifies detectors", () => {
     expect(detectionKind(ALERT)).toBe("hybrid");
     expect(detectionKind({ detection_sources: ["ml"] })).toBe("ml");

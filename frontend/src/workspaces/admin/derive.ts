@@ -55,7 +55,7 @@ export type ObservedAsset = { asset_id: string; hostname: string | null; tier: n
 export function observedAssets(alerts: Alert[], incidents: Incident[], findingAssetIds: string[]): ObservedAsset[] {
   const m = new Map<string, ObservedAsset>();
   const get = (id: string) => m.get(id) ?? (m.set(id, { asset_id: id, hostname: null, tier: null, alerts: 0, incidents: 0, findings: 0 }), m.get(id)!);
-  const fill = (a: { asset_id?: string; hostname?: string; criticality_tier?: number } | null | undefined) => {
+  const fill = (a: Alert["asset"]) => {
     if (!a?.asset_id) return null;
     const o = get(a.asset_id);
     o.hostname ??= a.hostname ?? null;

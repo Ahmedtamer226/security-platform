@@ -6,7 +6,8 @@ import { request } from "./http";
 export const Severity = z.enum(["critical", "high", "medium", "low"]);
 export type Severity = z.infer<typeof Severity>;
 
-const Asset = z.looseObject({ asset_id: z.string().optional(), hostname: z.string().optional(), criticality_tier: z.number().optional() });
+// Blue keeps evidence for unmapped hosts and explicitly returns a null registry ID.
+const Asset = z.looseObject({ asset_id: z.string().nullish(), hostname: z.string().optional(), criticality_tier: z.number().optional() });
 
 export const TopFeature = z.looseObject({ feature: z.string(), value: z.number(), shap: z.number() });
 export type TopFeature = z.infer<typeof TopFeature>;
